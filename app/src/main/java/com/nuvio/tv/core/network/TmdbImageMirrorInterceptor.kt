@@ -6,10 +6,15 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
 /** Public artwork only. Never forwards API credentials or cookies to mirrors. */
-class TmdbImageMirrorInterceptor : Interceptor {
+class TmdbImageMirrorInterceptor(private val preferences: android.content.SharedPreferences) : Interceptor {
     private val unavailableUntil = ConcurrentHashMap<String, Long>()
     @Volatile private var lastWorkingHost: String? = null
     private val mirrors = listOf("imagetmdb.com", "nl.imagetmdb.com", "de.imagetmdb.com", "pl.imagetmdb.com")
+
+    init {
+        lastWorkingHost = preferences.getString("tmdb_img_mirror", null)
+            ?.takeIf { it in mirrors || it == "image.tmdb.org" || it == "lampa.byskaz.ru" }
+    }
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val original = chain.request()
@@ -35,7 +40,10 @@ class TmdbImageMirrorInterceptor : Interceptor {
             try {
                 val response = chain.proceed(request)
                 if (response.isSuccessful) {
-                    lastWorkingHost = host
+                    if (lastWorkingHost != host) {
+                        lastWorkingHost = host
+                        preferences.edit().putString("tmdb_img_mirror", host).apply()
+                    }
                     unavailableUntil.remove(host)
                     return response
                 }
