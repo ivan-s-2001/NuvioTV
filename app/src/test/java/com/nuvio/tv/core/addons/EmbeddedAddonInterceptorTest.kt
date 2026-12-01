@@ -18,7 +18,9 @@ class EmbeddedAddonInterceptorTest {
         val upstream = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             requests.add(request.url)
-            val payload = """{"results":[{"id":123,"title":"Фильм","poster_path":"/test.jpg","release_date":"2026-01-01"},{"id":124,"adult":true,"title":"Hidden"}]}"""
+            val payload = if (request.url.encodedPath.endsWith("/search/keyword"))
+                """{"results":[{"id":456,"name":"time travel"}]}"""
+            else """{"results":[{"id":123,"title":"Фильм","poster_path":"/test.jpg","release_date":"2026-01-01"},{"id":124,"adult":true,"title":"Hidden"}]}"""
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
                 .code(200).message("OK")
                 .body(payload.toResponseBody("application/json".toMediaType())).build()
@@ -64,6 +66,20 @@ class EmbeddedAddonInterceptorTest {
         val client = client()
         repeat(2) { get(client, EmbeddedAddonInterceptor.DISCOVERY + "/catalog/movie/digital.json") }
         assertEquals(1, requests.size)
+    }
+
+    @Test fun thematicCollectionsResolveKeywordDynamically() {
+        val data = get(client(), EmbeddedAddonInterceptor.COLLECTIONS + "/catalog/movie/theme-time-travel.json")
+        assertEquals(2, requests.size)
+        assertEquals("time travel", requests[0].queryParameter("query"))
+        assertEquals("456", requests[1].queryParameter("with_keywords"))
+        assertEquals("tmdb:123", data.getAsJsonArray("metas")[0].asJsonObject["id"].asString)
+    }
+
+    @Test fun previousYearUsesCurrentClock() {
+        get(client(), EmbeddedAddonInterceptor.COLLECTIONS + "/catalog/movie/last-year.json")
+        assertEquals("2025-01-01", requests.single().queryParameter("primary_release_date.gte"))
+        assertEquals("2025-12-31", requests.single().queryParameter("primary_release_date.lte"))
     }
 
     @Test fun unknownResourceNeverLeavesDevice() {
