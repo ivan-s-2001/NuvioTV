@@ -32,7 +32,7 @@ class NativeLampaHomeRepositoryTest {
         }
         val source = provider.source("movie-now_playing", "movie", true)!!
         val resolver = mockk<TmdbCollectionSourceResolver>()
-        every { resolver.resolve(source, 2) } returns flowOf(NetworkResult.Success(
+        every { resolver.resolve(source, 2, true) } returns flowOf(NetworkResult.Success(
             CatalogRow(addonId = "tmdb", addonName = "TMDB", addonBaseUrl = "",
                 catalogId = "ignored", catalogName = "ignored", type = ContentType.MOVIE,
                 items = emptyList(), currentPage = 4, hasMore = true)
@@ -46,7 +46,7 @@ class NativeLampaHomeRepositoryTest {
         assertEquals(3, result.data.currentPage)
         assertEquals("movie-now_playing", result.data.catalogId)
         assertEquals(provider.ID, result.data.addonId)
-        verify(exactly = 1) { resolver.resolve(source, 2) }
+        verify(exactly = 1) { resolver.resolve(source, 2, true) }
         coVerify(exactly = 0) { api.getCatalog(any()) }
     }
 }

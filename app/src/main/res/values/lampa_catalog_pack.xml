@@ -25,4 +25,11 @@
     <string name="lampa_kind_animated_series">Animated series</string>
     <string name="lampa_kind_anime">Anime</string>
     <string name="lampa_filter_platform">Platform</string>
+    <string name="lampa_filter_retry">Retry</string>
+    <string name="lampa_filter_sort">Sort by</string>
+    <string name="lampa_sort_popular">Popularity</string>
+    <string name="lampa_sort_newest">Newest</string>
+    <string name="lampa_sort_rating">Rating</string>
+    <string name="lampa_sort_votes">Vote count</string>
+    <string name="lampa_filter_selected">Selected: %1$d</string>
 </resources>

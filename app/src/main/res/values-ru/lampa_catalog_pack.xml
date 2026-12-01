@@ -25,4 +25,11 @@
     <string name="lampa_kind_animated_series">Мультсериалы</string>
     <string name="lampa_kind_anime">Аниме</string>
     <string name="lampa_filter_platform">Платформа</string>
+    <string name="lampa_filter_retry">Повторить</string>
+    <string name="lampa_filter_sort">Сортировка</string>
+    <string name="lampa_sort_popular">Популярность</string>
+    <string name="lampa_sort_newest">Новинки</string>
+    <string name="lampa_sort_rating">Рейтинг</string>
+    <string name="lampa_sort_votes">Число оценок</string>
+    <string name="lampa_filter_selected">Выбрано: %1$d</string>
 </resources>

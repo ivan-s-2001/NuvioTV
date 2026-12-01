@@ -384,6 +384,8 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
                 }
             }
         }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
     } catch (e: Exception) {
         catalogsLoadInProgress = false
         _uiState.update { it.copy(isLoading = false, error = e.message) }
@@ -494,7 +496,7 @@ internal fun HomeViewModel.loadCatalogPipeline(
                         // eager catalogs have completed, or let the debounce
                         // in scheduleUpdateCatalogRows coalesce intermediate
                         // arrivals.  When pending == 0 we always flush.
-                        if (pendingCatalogLoads == 0) {
+                        if (pendingCatalogLoads == 0 || _uiState.value.homeLayout == HomeLayout.GRID) {
                             scheduleUpdateCatalogRows()
                         } else if (!hasRenderedFirstCatalog) {
                             // First content arriving — show it quickly so the

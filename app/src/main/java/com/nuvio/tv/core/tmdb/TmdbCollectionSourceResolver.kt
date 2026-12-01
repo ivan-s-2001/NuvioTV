@@ -151,7 +151,7 @@ class TmdbCollectionSourceResolver @Inject constructor(
         error("Unreachable")
     }
 
-    fun resolve(source: TmdbCollectionSource, page: Int = 1): Flow<NetworkResult<CatalogRow>> = flow {
+    fun resolve(source: TmdbCollectionSource, page: Int = 1, homeReleaseOnly: Boolean = false): Flow<NetworkResult<CatalogRow>> = flow {
         emit(NetworkResult.Loading)
         val result = runCatching {
             withContext(Dispatchers.IO) {
@@ -164,7 +164,7 @@ class TmdbCollectionSourceResolver @Inject constructor(
                     TmdbCollectionSourceType.DIRECTOR -> resolvePersonCredits(source, language)
                     TmdbCollectionSourceType.COMPANY,
                     TmdbCollectionSourceType.NETWORK,
-                    TmdbCollectionSourceType.DISCOVER -> resolveReleasedCatalog(source, language, page, settings.onlyHomeReleasedCatalogs)
+                    TmdbCollectionSourceType.DISCOVER -> resolveReleasedCatalog(source, language, page, homeReleaseOnly)
                 }
             }
         }

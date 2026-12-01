@@ -19,6 +19,7 @@ sealed interface SearchEvent {
     data class SelectDiscoverGenre(val genre: String?) : SearchEvent
     data class SetNativeDiscoverFilters(val filters: com.nuvio.tv.domain.model.NativeDiscoverFilters) : SearchEvent
     data object LoadNextDiscoverResults : SearchEvent
+    data object RetryDiscover : SearchEvent
 
     data object Retry : SearchEvent
 }

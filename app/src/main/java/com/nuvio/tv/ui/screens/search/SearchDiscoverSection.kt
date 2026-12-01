@@ -114,6 +114,7 @@ internal fun DiscoverSection(
     onSelectGenre: (String?) -> Unit,
     onSetNativeFilters: (NativeDiscoverFilters) -> Unit = {},
     onLoadMore: () -> Unit,
+    onRetryDiscover: () -> Unit = onLoadMore,
     onItemLongPress: (MetaPreview, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
@@ -175,7 +176,17 @@ internal fun DiscoverSection(
                 },
                 blockFocus = blockFilterFocus
             )
-
+            val sortOptions = listOf(
+                DiscoverOption(stringResource(R.string.lampa_sort_popular), "popular"),
+                DiscoverOption(stringResource(R.string.lampa_sort_newest), "newest"),
+                DiscoverOption(stringResource(R.string.lampa_sort_rating), "rating"),
+                DiscoverOption(stringResource(R.string.lampa_sort_votes), "votes")
+            )
+            DiscoverDropdownPicker(Modifier.weight(1f), stringResource(R.string.lampa_filter_sort),
+                sortOptions.first { it.value == (native.sort ?: "popular") }.label, native.sort ?: "popular",
+                expandedPicker == "native_sort", sortOptions,
+                { expandedPicker = if (it) "native_sort" else null },
+                { onSetNativeFilters(native.copy(sort = it.value.takeUnless { value -> value == "popular" })); expandedPicker = null }, blockFilterFocus)
         }
 
         if (nativeAdvanced) {
@@ -186,6 +197,13 @@ internal fun DiscoverSection(
             )
         }
 
+        if (uiState.discoverError != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
+                Text(uiState.discoverError, modifier = Modifier.weight(1f),
+                    color = NuvioTheme.colors.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                NativeFilterChip(stringResource(R.string.lampa_filter_retry), onRetryDiscover, blockFilterFocus)
+            }
+        }
         when {
             uiState.discoverLoading && uiState.discoverResults.isEmpty() -> {
                 Box(
@@ -239,7 +257,7 @@ internal fun DiscoverSection(
                 )
             }
 
-            uiState.discoverInitialized && !uiState.discoverLoading && selectedCatalog != null -> {
+            uiState.discoverInitialized && !uiState.discoverLoading && selectedCatalog != null && uiState.discoverError == null -> {
                 if (uiState.discoverHasMore && !uiState.discoverLoadingMore) {
                     NativeFilterChip(stringResource(R.string.lampa_filter_next_page), onLoadMore)
                 } else if (uiState.discoverLoadingMore) LoadingIndicator()
@@ -265,20 +283,24 @@ private fun NativeDiscoverFilterControls(
     blockFocus: Boolean
 ) {
     val any = stringResource(R.string.discover_genre_default)
-    val countries = remember { NativeDiscoverOptions.countries.map { it to NativeDiscoverOptions.countryLabel(it) }.sortedBy { it.second } }
+    val countries = remember {
+        val common = listOf("RU", "US", "GB", "FR", "DE", "IT", "KR", "JP", "CN", "IN", "TR", "ES")
+        NativeDiscoverOptions.countries.map { it to NativeDiscoverOptions.countryLabel(it) }
+            .sortedWith(compareBy<Pair<String, String>> { common.indexOf(it.first).let { i -> if (i < 0) Int.MAX_VALUE else i } }.thenBy { it.second })
+    }
     val years = remember { NativeDiscoverOptions.years() }
     fun toggle(set: Set<String>, value: String): Set<String> = if (value in set) set - value else set + value
     fun yearLabel(value: String) = value.replace(":", "–")
     fun ratingLabel(value: String) = if ("-" in value) value.replace("-", "–") else "$value+"
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
         DiscoverDropdownPicker(Modifier.weight(1f), stringResource(R.string.discover_filter_genre),
-            filters.genres.mapNotNull { genres[it] }.joinToString(", ").ifBlank { any }, null,
+            if (filters.genres.isEmpty()) any else stringResource(R.string.lampa_filter_selected, filters.genres.size), null,
             expandedPicker == "native_genres", genres.map { (id, name) ->
                 DiscoverOption((if (id in filters.genres) "✓  " else "") + name, id)
             }, { onExpanded(if (it) "native_genres" else null) },
             { onChange(filters.copy(genres = toggle(filters.genres, it.value))) }, blockFocus)
         if (kind != NativeDiscoverKind.ANIME) DiscoverDropdownPicker(Modifier.weight(1f), stringResource(R.string.lampa_filter_language),
-            filters.languages.mapNotNull { NativeDiscoverOptions.languages[it] }.joinToString(", ").ifBlank { any }, null,
+            if (filters.languages.isEmpty()) any else stringResource(R.string.lampa_filter_selected, filters.languages.size), null,
             expandedPicker == "native_languages", NativeDiscoverOptions.languages.map { (id, name) ->
                 DiscoverOption((if (id in filters.languages) "✓  " else "") + name, id)
             }, { onExpanded(if (it) "native_languages" else null) },

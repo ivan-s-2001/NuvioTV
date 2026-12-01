@@ -6,6 +6,37 @@ import java.time.LocalDate
 
 class NativeDiscoverFiltersTest {
     @Test
+    fun `years are contiguous without overlap or future years`() {
+        val years = NativeDiscoverOptions.years(LocalDate.of(2026, 12, 1))
+        assertEquals(listOf("2026", "2025", "2024", "2023", "2022", "2017:2021"), years.take(6))
+        val expanded = years.flatMap { value ->
+            val start = value.substringBefore(":").toInt()
+            val end = value.substringAfter(":", value).toInt()
+            (start..end).toList()
+        }
+        assertEquals(expanded.size, expanded.distinct().size)
+        assertEquals(2026, expanded.maxOrNull())
+    }
+
+    @Test
+    fun `switching content kind preserves compatible filters and sorting`() {
+        val filters = NativeDiscoverFilters(genres = setOf("18", "878"), languages = setOf("en"),
+            country = "US", network = "213", rating = "8", sort = "rating")
+        val series = filters.forKind(NativeDiscoverKind.SERIES)
+        assertEquals(setOf("18"), series.genres)
+        assertEquals("213", series.network)
+        assertEquals("US", series.country)
+        assertEquals("8", series.rating)
+        assertNull(series.forKind(NativeDiscoverKind.MOVIES).network)
+        assertTrue(series.forKind(NativeDiscoverKind.ANIME).languages.isEmpty())
+        val source = NativeLampaHomeCatalogs.source("tv-all", "series", false,
+            filters = series, kind = NativeDiscoverKind.SERIES)!!
+        assertEquals("vote_average.desc", source.sortBy)
+        assertEquals(50, source.filters.voteCountGte)
+        assertEquals(series, NativeDiscoverFilters.fromArgs(series.toArgs()))
+    }
+
+    @Test
     fun `global browse exposes two technical endpoints and five user content types`() {
         assertEquals(setOf("movie-all", "tv-all"),
             NativeLampaHomeCatalogs.unifiedDiscoverDescriptor().catalogs.map { it.id }.toSet())

@@ -55,8 +55,11 @@ class CatalogRepositoryImpl @Inject constructor(
         if (com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.isNative(addonBaseUrl)) {
             val provider = com.nuvio.tv.domain.model.NativeLampaHomeCatalogs
             val settings = tmdbSettingsDataStore.settings.first()
+            val homeReleaseOnly = settings.onlyHomeReleasedCatalogs &&
+                posterScreen == com.nuvio.tv.core.poster.CustomPosterScreen.HOME &&
+                extraArgs["native_kind"] == null
             if (addonId == provider.ID && catalogId == provider.RECOMMENDATIONS_ID && type == "movie" && skip >= 0 && skip % provider.PAGE_SIZE == 0) {
-                val items = historyRecommendations.load(settings.language, settings.onlyHomeReleasedCatalogs)
+                val items = historyRecommendations.load(settings.language, homeReleaseOnly)
                 val pattern = layoutPreferenceDataStore.customPosterUrlPattern.first()
                 val screens = layoutPreferenceDataStore.customPosterEnabledScreens.first()
                 val pageItems = items.drop(skip).take(provider.PAGE_SIZE).withCustomPosterUrls(
@@ -68,7 +71,7 @@ class CatalogRepositoryImpl @Inject constructor(
                     hasMore = skip + provider.PAGE_SIZE < items.size)))
                 return@flow
             }
-            val source = provider.source(catalogId, type, settings.onlyHomeReleasedCatalogs, extraArgs["genre"],
+            val source = provider.source(catalogId, type, homeReleaseOnly, extraArgs["genre"],
                 com.nuvio.tv.domain.model.NativeDiscoverFilters.fromArgs(extraArgs),
                 extraArgs["native_kind"]?.let { name -> com.nuvio.tv.domain.model.NativeDiscoverKind.entries.firstOrNull { it.name == name } })
             if (addonId != provider.ID || source == null || skip < 0 || skip % provider.PAGE_SIZE != 0) {
@@ -77,7 +80,7 @@ class CatalogRepositoryImpl @Inject constructor(
             }
             val pattern = layoutPreferenceDataStore.customPosterUrlPattern.first()
             val screens = layoutPreferenceDataStore.customPosterEnabledScreens.first()
-            tmdbCollectionSourceResolver.resolve(source, skip / provider.PAGE_SIZE + 1).collect { result ->
+            tmdbCollectionSourceResolver.resolve(source, skip / provider.PAGE_SIZE + 1, homeReleaseOnly).collect { result ->
                 when (result) {
                     is NetworkResult.Success -> {
                         val row = result.data

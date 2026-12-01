@@ -18,10 +18,11 @@ data class NativeDiscoverFilters(
     val year: String? = null,
     val rating: String? = null,
     val country: String? = null,
-    val network: String? = null
+    val network: String? = null,
+    val sort: String? = null
 ) {
     val isEmpty: Boolean get() = genres.isEmpty() && languages.isEmpty() &&
-        year == null && rating == null && country == null && network == null
+        year == null && rating == null && country == null && network == null && sort == null
 
     fun toArgs(): Map<String, String> = buildMap {
         if (genres.isNotEmpty()) put("native_genres", genres.sorted().joinToString(","))
@@ -30,14 +31,21 @@ data class NativeDiscoverFilters(
         rating?.let { put("native_rating", it) }
         country?.let { put("native_country", it) }
         network?.let { put("native_network", it) }
+        sort?.let { put("native_sort", it) }
     }
+
+    fun forKind(kind: NativeDiscoverKind): NativeDiscoverFilters = copy(
+        genres = genres.intersect(NativeLampaHomeCatalogs.genreOptions(kind.media).keys) - "16",
+        languages = if (kind == NativeDiscoverKind.ANIME) emptySet() else languages,
+        network = network.takeIf { kind.media == TmdbCollectionMediaType.TV }
+    )
 
     companion object {
         fun fromArgs(args: Map<String, String>) = NativeDiscoverFilters(
             genres = args["native_genres"]?.split(",")?.filter { it.isNotBlank() }?.toSet().orEmpty(),
             languages = args["native_languages"]?.split(",")?.filter { it.isNotBlank() }?.toSet().orEmpty(),
             year = args["native_year"], rating = args["native_rating"], country = args["native_country"],
-            network = args["native_network"]
+            network = args["native_network"], sort = args["native_sort"]
         )
     }
 }
@@ -124,11 +132,12 @@ object NativeDiscoverOptions {
     fun years(today: LocalDate = LocalDate.now()): List<String> = buildList {
         val y = today.year
         repeat(5) { add((y - it).toString()) }
-        for (i in 95 downTo 5 step 5) {
-            val lower = y - (99 - i)
-            add("$lower:${lower + 5}")
+        for (offset in 5..95 step 5) {
+            val upper = y - offset
+            add("${upper - 4}:$upper")
         }
     }
+    val sorts = setOf("popular", "newest", "rating", "votes")
     val countries: Set<String> = Locale.getISOCountries().toSet()
     fun countryLabel(code: String): String = Locale("", code).getDisplayCountry(Locale.forLanguageTag("ru"))
 
@@ -139,6 +148,7 @@ object NativeDiscoverOptions {
         val allowedGenres = NativeLampaHomeCatalogs.genreOptions(base.mediaType).keys
         if (!allowedGenres.containsAll(selected.genres) || !languages.keys.containsAll(selected.languages) ||
             selected.rating?.let { it !in ratings } == true ||
+            selected.sort?.let { it !in sorts } == true ||
             selected.country?.let { it !in countries } == true ||
             selected.year?.let { it !in years() } == true) return null
         if (selected.network != null && (base.mediaType != TmdbCollectionMediaType.TV ||
@@ -154,7 +164,14 @@ object NativeDiscoverOptions {
         val f = base.filters
         val years = selected.year?.split(":")
         val rating = selected.rating?.split("-")
-        return base.copy(filters = f.copy(
+        val sortBy = when (selected.sort) {
+            "popular" -> TmdbCollectionSort.POPULAR_DESC.value
+            "newest" -> if (base.mediaType == TmdbCollectionMediaType.TV) TmdbCollectionSort.FIRST_AIR_DATE_DESC.value else TmdbCollectionSort.RELEASE_DATE_DESC.value
+            "rating" -> TmdbCollectionSort.VOTE_AVERAGE_DESC.value
+            "votes" -> TmdbCollectionSort.VOTE_COUNT_DESC.value
+            else -> base.sortBy
+        }
+        return base.copy(sortBy = sortBy, filters = f.copy(
             withGenres = genres.sorted().joinToString(",").takeIf { it.isNotBlank() } ?: f.withGenres,
             withoutGenres = if (ordinary) listOfNotNull(f.withoutGenres, "16").flatMap { it.split(",") }.distinct().joinToString(",") else f.withoutGenres,
             withOriginalLanguage = originalLanguages
@@ -164,6 +181,7 @@ object NativeDiscoverOptions {
             releaseDateLte = if (years?.size == 2) "${years[1]}-12-31" else f.releaseDateLte,
             voteAverageGte = rating?.firstOrNull()?.toDouble() ?: f.voteAverageGte,
             voteAverageLte = rating?.getOrNull(1)?.toDouble() ?: f.voteAverageLte,
+            voteCountGte = if (selected.sort == "rating") maxOf(f.voteCountGte ?: 0, 50) else f.voteCountGte,
             withOriginCountry = selected.country ?: f.withOriginCountry,
             withNetworks = selected.network ?: f.withNetworks
         ))

@@ -250,6 +250,7 @@ class SearchViewModel @Inject constructor(
             is SearchEvent.SelectDiscoverGenre -> selectDiscoverGenre(event.genre)
             is SearchEvent.SetNativeDiscoverFilters -> setNativeDiscoverFilters(event.filters)
             SearchEvent.LoadNextDiscoverResults -> loadNextDiscoverResults()
+            SearchEvent.RetryDiscover -> fetchDiscoverContent(reset = _uiState.value.discoverResults.isEmpty())
             SearchEvent.Retry -> {
                 // An explicit retry must refetch even though nothing about the request changed.
                 lastRequestKey = null
@@ -1005,7 +1006,8 @@ class SearchViewModel @Inject constructor(
                 nativeDiscoverKind = kind,
                 selectedDiscoverCatalogKey = selectedCatalog?.key,
                 selectedDiscoverGenre = selectedGenre,
-                nativeDiscoverFilters = com.nuvio.tv.domain.model.NativeDiscoverFilters(),
+                nativeDiscoverFilters = it.nativeDiscoverFilters.forKind(kind),
+                discoverError = null,
                 discoverResults = emptyList(),
                 pendingDiscoverResults = emptyList(),
                 discoverPage = 1,
@@ -1047,7 +1049,7 @@ class SearchViewModel @Inject constructor(
         if (state.nativeDiscoverFilters == filters) return
         _uiState.update { it.copy(nativeDiscoverFilters = filters, selectedDiscoverGenre = null,
             discoverResults = emptyList(), pendingDiscoverResults = emptyList(), discoverPage = 1,
-            discoverHasMore = true, discoverLoading = true, discoverLoadingMore = false) }
+            discoverHasMore = true, discoverLoading = true, discoverLoadingMore = false, discoverError = null) }
         fetchDiscoverContent(reset = true)
     }
 
@@ -1106,6 +1108,8 @@ class SearchViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         discoverLoading = true,
+                        discoverLoadingMore = false,
+                        discoverError = null,
                         discoverResults = emptyList(),
                         pendingDiscoverResults = emptyList(),
                         discoverPage = 1,
@@ -1113,7 +1117,7 @@ class SearchViewModel @Inject constructor(
                     )
                 }
             } else {
-                _uiState.update { it.copy(discoverLoadingMore = true) }
+                _uiState.update { it.copy(discoverLoadingMore = true, discoverError = null) }
             }
 
             val nativeCatalog = com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.isNative(selectedCatalog.addonBaseUrl)
@@ -1182,6 +1186,7 @@ class SearchViewModel @Inject constructor(
                             it.copy(
                                 discoverLoading = false,
                                 discoverLoadingMore = false,
+                                discoverError = null,
                                 discoverResults = visible,
                                 pendingDiscoverResults = pending,
                                 discoverHasMore = if (shouldStopPagination) false else result.data.hasMore,
@@ -1196,6 +1201,7 @@ class SearchViewModel @Inject constructor(
                             it.copy(
                                 discoverLoading = false,
                                 discoverLoadingMore = false,
+                                discoverError = result.message,
                                 discoverHasMore = false
                             )
                         }
