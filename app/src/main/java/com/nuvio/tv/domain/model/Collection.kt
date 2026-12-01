@@ -147,7 +147,9 @@ data class CollectionFolder(
     val sources: List<CollectionSource> = emptyList(),
     val heroBackdropUrl: String? = null,
     val heroVideoUrl: String? = null,
-    val titleLogoUrl: String? = null
+    val titleLogoUrl: String? = null,
+    /** Transient Home presentation hint; not a user-selected image. */
+    val generatedCover: Boolean = false
 ) {
     val catalogSources: List<CollectionCatalogSource>
         get() = sources.mapNotNull { source ->

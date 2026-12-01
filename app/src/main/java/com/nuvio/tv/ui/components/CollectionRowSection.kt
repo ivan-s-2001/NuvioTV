@@ -309,7 +309,7 @@ private fun FolderCard(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(shape),
-                    contentScale = ContentScale.FillBounds
+                    contentScale = if (folder.generatedCover) ContentScale.Crop else ContentScale.FillBounds
                 )
             } else if (!folder.coverEmoji.isNullOrBlank()) {
                 Box(

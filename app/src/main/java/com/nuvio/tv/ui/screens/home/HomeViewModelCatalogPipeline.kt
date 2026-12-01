@@ -614,7 +614,10 @@ internal fun HomeViewModel.loadMoreCatalogItemsPipeline(catalogId: String, addon
 
 internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
     val (orderedKeys, catalogSnapshot) = snapshotCatalogState()
-    val collectionsSnapshot = collectionsCache.associateBy { "collection_${it.id}" }
+    val savedCollections = collectionsCache.toList()
+    val previousCollections = _uiState.value.homeRows.filterIsInstance<HomeRow.CollectionRow>()
+        .associate { it.collection.id to it.collection }
+    val homeReleaseOnly = currentTmdbSettings.onlyHomeReleasedCatalogs
     val heroCatalogKeys = currentHeroCatalogKeys
     val currentLayout = _uiState.value.homeLayout
     val currentGridItems = _uiState.value.gridItems
@@ -759,6 +762,11 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
     heroItemOrder = baseHeroItems.map { it.id }
 
     val (computedHomeRows, nextGridItems) = withContext(Dispatchers.Default) {
+        val presentedCollections = savedCollections.map { collection ->
+            com.nuvio.tv.domain.model.NativeCollectionArtwork.apply(collection, fullRowsFiltered,
+                homeReleaseOnly, previousCollections[collection.id])
+        }
+        val collectionsSnapshot = presentedCollections.associateBy { "collection_${it.id}" }
         val computedHomeRows = buildList {
             val displayRowsByKey = displayRows.associateBy { it.legacyKey() }
             // Build a lookup of placeholder descriptors by key for lazy catalogs
@@ -766,7 +774,7 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
                 placeholderDescriptors.associateBy { it.catalogKey }
             }
             val addedCollectionIds = mutableSetOf<String>()
-            collectionsCache.forEach { collection ->
+            presentedCollections.forEach { collection ->
                 val key = "collection_${collection.id}"
             if (collection.pinToTop && key !in disabledHomeCatalogKeys && addedCollectionIds.add(collection.id)) {
                 add(HomeRow.CollectionRow(collection))

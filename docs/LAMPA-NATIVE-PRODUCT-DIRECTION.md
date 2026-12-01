@@ -63,3 +63,7 @@ Native Discover/feed, cast/crew and recommendation previews now populate genres 
 - Obsidian is a minified loader/script; no verified behavior ported. Use Nuvio's own appearance system, not an external CSS theme.
 
 Visual priority: enhance Hero metadata, collection cover art, studio/provider row, optionally compact progress/release indicators. Reuse native Nuvio composables and focus behavior; no new parallel rendering or playback system. Donor licenses must be checked before copying code or artwork. The source checks above do not establish license permission.
+
+## Implemented stage — artwork-backed thematic folders
+
+Reviewed Prisma Collections' actual visible()/image() implementation (blob 79d20d3f67ed5a385196063355c9a6208ad6561b). Native built-in Lampa collection folders with no user artwork now reuse backdrop/poster assets from already-loaded Home rows with matching TMDB recipes. The copy is presentation-only: no storage writes, external Luno/CORS dependency, new HTTP requests, or changes to saved IDs, shapes, order, custom covers, GIFs or titles. Existing Modern, Classic and Grid renderers crop these generated images rather than stretching them. Prefer the previous matching cover while still present; avoid repeat covers within the same collection. Folders without a matching loaded row retain their prior fallback artwork; platform folders are not guaranteed covered. This is native integration of the visual idea, not a port of Prisma's online collection service or social metrics. Added three unit tests; Android/device verification remains pending.
