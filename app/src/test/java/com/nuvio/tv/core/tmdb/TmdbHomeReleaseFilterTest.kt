@@ -10,6 +10,18 @@ import org.junit.Test
 import java.time.LocalDate
 
 class TmdbHomeReleaseFilterTest {
+    @Test
+    fun `confirmed future home date can be corrected after cache expiry`() = runTest {
+        var clock = 0L
+        var date = "2026-12-10"
+        val filter = TmdbHomeReleaseFilter(fetch = { date }, nowMillis = { clock })
+        val input = listOf(item(9, "2026-11-01"))
+        assertEquals(emptyList<MetaPreview>(), filter.filter(input, TmdbCollectionMediaType.MOVIE, today, false))
+        date = "2026-11-25"
+        clock += 86_400_001L
+        assertEquals(input, filter.filter(input, TmdbCollectionMediaType.MOVIE, today, false))
+    }
+
     private val today = LocalDate.of(2026, 12, 1)
     private fun item(id: Int, date: String?) = MetaPreview(
         id = "tmdb:$id", type = ContentType.MOVIE, name = "Movie $id",

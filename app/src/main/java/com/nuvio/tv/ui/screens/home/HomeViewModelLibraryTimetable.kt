@@ -25,7 +25,8 @@ private data class TimetableInput(
     val profile: Int,
     val entries: List<LibraryEntry>,
     val language: String,
-    val today: LocalDate
+    val today: LocalDate,
+    val refreshSlot: Long
 )
 
 /** The timetable is a presentation-only extension of Upcoming, not watch progress. */
@@ -38,14 +39,14 @@ internal fun HomeViewModel.observeLibraryTimetable() {
                 tmdbSettingsDataStore.settings,
                 flow {
                     while (true) {
-                        emit(LocalDate.now())
+                        emit(LocalDate.now() to (System.currentTimeMillis() / 600_000L))
                         delay(600_000L)
                     }
                 }
             ) { entries, settings, today ->
                 TimetableInput(profile, entries.filter { isSeriesLikeType(it.type) }
                     .sortedByDescending { it.listedAt }.distinctBy { it.id }.take(30),
-                    settings.language, today)
+                    settings.language, today.first, today.second)
             }
         }.collectLatest { input ->
             if (profileManager.activeProfileId.value != input.profile) return@collectLatest

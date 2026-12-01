@@ -30,8 +30,8 @@ internal class TmdbHomeReleaseFilter(
     private suspend fun homeDate(id: Int): String? =
         stripes[(id and Int.MAX_VALUE) % stripes.size].withLock {
             val cached = synchronized(cache) { cache[id] }
-            if (cached != null && (cached.date.isNotEmpty() ||
-                    nowMillis() - cached.timestamp < 86_400_000L)) {
+            // Even known release dates can be corrected by TMDB. Never retain them forever.
+            if (cached != null && nowMillis() - cached.timestamp in 0L until 86_400_000L) {
                 return@withLock cached.date
             }
             val date = try {

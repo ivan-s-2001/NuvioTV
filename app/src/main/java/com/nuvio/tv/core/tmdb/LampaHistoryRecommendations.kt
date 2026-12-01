@@ -129,7 +129,8 @@ class LampaHistoryRecommendations @Inject constructor(
                     poster = image(item.posterPath, "w500"), posterShape = PosterShape.POSTER,
                     background = image(item.backdropPath, "w1280"), logo = null,
                     description = item.overview, releaseInfo = item.releaseDate?.take(4),
-                    released = item.releaseDate, imdbRating = null, tmdbRating = item.voteAverage?.toFloat(), genres = emptyList(),
+                    released = item.releaseDate, imdbRating = null, tmdbRating = item.voteAverage?.toFloat(),
+                    genres = TmdbPreviewGenres.labels(item.genreIds, com.nuvio.tv.domain.model.TmdbCollectionMediaType.MOVIE),
                     voteCount = item.voteCount)
             }
             if (onlyHomeReleased) homeReleaseFilter.filter(items, com.nuvio.tv.domain.model.TmdbCollectionMediaType.MOVIE,

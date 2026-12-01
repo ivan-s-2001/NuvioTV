@@ -536,6 +536,7 @@ class TmdbCollectionSourceResolver @Inject constructor(
     }
 
     private fun TmdbDiscoverResult.toPreview(mediaType: TmdbCollectionMediaType): MetaPreview? {
+        if (adult == true) return null
         val title = title?.takeIf { it.isNotBlank() }
             ?: name?.takeIf { it.isNotBlank() }
             ?: originalTitle?.takeIf { it.isNotBlank() }
@@ -564,7 +565,7 @@ class TmdbCollectionSourceResolver @Inject constructor(
             imdbRating = null,
             tmdbRating = voteAverage?.toFloat(),
             voteCount = voteCount,
-            genres = emptyList()
+            genres = TmdbPreviewGenres.labels(genreIds, mediaType)
         )
     }
 
@@ -596,7 +597,7 @@ class TmdbCollectionSourceResolver @Inject constructor(
             imdbRating = null,
             tmdbRating = voteAverage?.toFloat(),
             voteCount = voteCount,
-            genres = emptyList()
+            genres = TmdbPreviewGenres.labels(genreIds, mediaType)
         )
     }
 
@@ -628,7 +629,7 @@ class TmdbCollectionSourceResolver @Inject constructor(
             imdbRating = null,
             tmdbRating = voteAverage?.toFloat(),
             voteCount = voteCount,
-            genres = emptyList()
+            genres = TmdbPreviewGenres.labels(genreIds, mediaType)
         )
     }
 
