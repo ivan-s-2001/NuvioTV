@@ -56,7 +56,7 @@
     <string name="library_server_title_unsupported">Записи с медиасервера нельзя добавить в эту библиотеку. Включите «Использовать метаданные дополнений» в настройках сервера.</string>
     <string name="library_source_servers">Серверы</string>
     <string name="library_servers_empty_title">Медиатеки не выбраны</string>
-    <string name="library_servers_empty_message">Выберите медиатеки в настройках: «Контент и обзор» → «Медиасерверы».</string>
+    <string name="library_servers_empty_message">Выберите медиатеки в настройках: «Контент и поиск» → «Медиасерверы».</string>
     <string name="library_server_load_failed">Не удалось загрузить %1$s</string>
     <string name="plex_add_description">Войдите с помощью кода на plex.tv/link.</string>
     <string name="plex_sign_in_subtitle">Привяжите телевизор к аккаунту Plex. Пароль Plex здесь не вводится.</string>
