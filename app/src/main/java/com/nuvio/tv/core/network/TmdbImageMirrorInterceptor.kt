@@ -18,13 +18,15 @@ class TmdbImageMirrorInterceptor : Interceptor {
             original.header("Cookie") != null) return chain.proceed(original)
 
         var failure: IOException? = null
-        val hosts = listOf(original.url.host) + mirrors
+        val hosts = listOf(original.url.host) + mirrors + "lampa.byskaz.ru"
         for ((index, host) in hosts.withIndex()) {
             if (chain.call().isCanceled()) throw IOException("Canceled")
             if (index != hosts.lastIndex &&
                 (unavailableUntil[host] ?: 0L) > System.nanoTime()) continue
             val request = if (index == 0) original else original.newBuilder()
-                .url(original.url.newBuilder().host(host).build())
+                .url(original.url.newBuilder().host(host).apply {
+                    if (host == "lampa.byskaz.ru") encodedPath("/tmdb/img" + original.url.encodedPath)
+                }.build())
                 .removeHeader("Referer")
                 .removeHeader("Authorization")
                 .removeHeader("Cookie")
