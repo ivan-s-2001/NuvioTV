@@ -321,6 +321,10 @@ object NetworkModule {
         Retrofit.Builder()
             .baseUrl("https://api.themoviedb.org/3/")
             .client(okHttpClient.newBuilder()
+                .connectTimeout(3, TimeUnit.SECONDS)
+                .readTimeout(5, TimeUnit.SECONDS)
+                .callTimeout(25, TimeUnit.SECONDS)
+                .retryOnConnectionFailure(false)
                 .addInterceptor(TmdbApiMirrorInterceptor(listOf(
                     "https://apitmdb.cub.black/3/".toHttpUrl(),
                     "https://apitmdb.cub.best/3/".toHttpUrl(),
