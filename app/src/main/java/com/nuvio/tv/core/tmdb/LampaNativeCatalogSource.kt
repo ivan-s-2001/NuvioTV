@@ -3,6 +3,7 @@ package com.nuvio.tv.core.tmdb
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.data.local.TmdbSettingsDataStore
 import com.nuvio.tv.data.remote.api.TmdbApi
+import com.nuvio.tv.data.remote.api.TmdbDiscoverResult
 import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.domain.model.CatalogDescriptor
 import com.nuvio.tv.domain.model.CatalogExtra
@@ -13,6 +14,8 @@ import com.nuvio.tv.domain.model.PosterShape
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.util.Locale
@@ -25,23 +28,31 @@ internal object LampaNativeHome {
     const val BASE_URL = "native://lampa-home"
     const val PAGE_SIZE = 20
 
-    fun rows() = LampaHomeCatalogs.main() +
+    private val _people = MutableStateFlow<List<LampaHomeCatalogs.Row>>(emptyList())
+    val people = _people.asStateFlow()
+
+    fun publishPeople(rows: List<LampaHomeCatalogs.Row>) {
+        _people.value = rows
+    }
+
+    fun rows(people: List<LampaHomeCatalogs.Row> = _people.value) = LampaHomeCatalogs.main() +
         LampaHomeCatalogs.main(onlyReleased = true).first().copy(
             id = "digital-releases", title = "Digital releases"
-        ) + LampaHomeCatalogs.thematicRows()
+        ) + LampaHomeCatalogs.thematicRows() + people
 
-    fun addon(): Addon? {
+    fun addon(people: List<LampaHomeCatalogs.Row> = _people.value): Addon? {
         if (BuildConfig.TMDB_API_KEY.isBlank()) return null
         return Addon(
             id = ID, name = "Lampa / TMDB", version = "1.0",
             description = null, logo = null, baseUrl = BASE_URL,
-            catalogs = rows().map { row ->
+            catalogs = rows(people).map { row ->
+                val paged = !row.id.startsWith("person-")
                 CatalogDescriptor(
                     type = ContentType.fromString(row.mediaType),
                     rawType = row.mediaType, id = row.id, name = title(row),
-                    extra = listOf(CatalogExtra(name = "skip")),
+                    extra = if (paged) listOf(CatalogExtra(name = "skip")) else emptyList(),
                     pageSize = PAGE_SIZE, showInHome = true,
-                    hasExplicitShowInHome = true, extraSupported = listOf("skip")
+                    hasExplicitShowInHome = true, extraSupported = if (paged) listOf("skip") else emptyList()
                 )
             },
             types = listOf(ContentType.fromString("movie"), ContentType.fromString("series")),
@@ -74,8 +85,8 @@ internal object LampaNativeHome {
         }
     }
 
-    fun withCatalogs(addons: List<Addon>): List<Addon> =
-        listOfNotNull(addon()) + addons.filterNot { it.id == ID }
+    fun withCatalogs(addons: List<Addon>, people: List<LampaHomeCatalogs.Row> = _people.value): List<Addon> =
+        listOfNotNull(addon(people)) + addons.filterNot { it.id == ID }
 }
 
 @Singleton
@@ -97,13 +108,40 @@ class LampaNativeCatalogSource @Inject constructor(
             it.id == catalogId && it.mediaType == type
         } ?: error("Unknown native catalog")
         val page = skip.coerceAtLeast(0) / LampaNativeHome.PAGE_SIZE + 1
-        val response = api.getHomeCatalog(
-            definition.path, tmdbService.apiKey(),
-            settings.settings.value.language.ifBlank { "en" }, page, definition.query
-        )
-        check(response.isSuccessful) { "TMDB catalog HTTP " + response.code() }
-        val body = checkNotNull(response.body()) { "Empty TMDB response" }
-        val results = body.results.orEmpty()
+        val language = settings.settings.value.language.ifBlank { "en" }
+        val personId = definition.id.removePrefix("person-movie-").toIntOrNull()
+            ?.takeIf { definition.id.startsWith("person-movie-") }
+        val results: List<TmdbDiscoverResult>
+        val totalPages: Int
+        if (personId != null) {
+            val response = api.getPersonCombinedCredits(personId, tmdbService.apiKey(), language)
+            check(response.isSuccessful) { "TMDB credits HTTP " + response.code() }
+            val credits = checkNotNull(response.body()).cast.orEmpty()
+                .filter { it.mediaType == "movie" && it.adult != true &&
+                    !it.backdropPath.isNullOrBlank() && (it.voteCount ?: 0) > 20 }
+                .distinctBy { it.id }
+                .sortedByDescending { it.releaseDate.orEmpty() }
+            results = if (credits.size > 5 && page == 1) credits.take(20).map {
+                TmdbDiscoverResult(
+                    id = it.id, title = it.title, name = it.name,
+                    originalTitle = it.originalTitle, originalName = it.originalName,
+                    posterPath = it.posterPath, backdropPath = it.backdropPath,
+                    overview = it.overview, releaseDate = it.releaseDate,
+                    firstAirDate = it.firstAirDate, voteCount = it.voteCount
+                )
+            } else emptyList()
+            totalPages = 1
+        } else {
+            val response = api.getHomeCatalog(
+                definition.path, tmdbService.apiKey(), language, page,
+                if (definition.path.startsWith("discover/")) definition.query + ("include_adult" to "false")
+                else definition.query
+            )
+            check(response.isSuccessful) { "TMDB catalog HTTP " + response.code() }
+            val body = checkNotNull(response.body()) { "Empty TMDB response" }
+            results = body.results.orEmpty().filter { it.adult != true }
+            totalPages = body.totalPages ?: page
+        }
         val items = results.map { result ->
             async {
                 val name = (result.title ?: result.name ?: result.originalTitle ?: result.originalName)
@@ -131,8 +169,8 @@ class LampaNativeCatalogSource @Inject constructor(
             addonBaseUrl = LampaNativeHome.BASE_URL,
             catalogId = catalogId, catalogName = catalogName,
             type = ContentType.fromString(type), rawType = type, items = items,
-            hasMore = results.isNotEmpty() && page < (body.totalPages ?: page).coerceAtMost(500),
-            currentPage = page - 1, supportsSkip = true,
+            hasMore = results.isNotEmpty() && page < totalPages.coerceAtMost(500),
+            currentPage = page - 1, supportsSkip = personId == null,
             skipStep = LampaNativeHome.PAGE_SIZE, nextSkip = page * LampaNativeHome.PAGE_SIZE
         )
     }
