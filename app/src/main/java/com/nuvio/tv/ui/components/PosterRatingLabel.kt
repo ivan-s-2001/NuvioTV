@@ -11,6 +11,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.ui.util.heroRating
+import com.nuvio.tv.ui.util.heroVoteAccentArgb
 
 @Composable
 internal fun PosterRatingLabel(item: MetaPreview, modifier: Modifier = Modifier) {
@@ -18,7 +19,7 @@ internal fun PosterRatingLabel(item: MetaPreview, modifier: Modifier = Modifier)
     Text(
         text = (if (rating.isTmdb) "TMDB " else "IMDb ") + rating.text,
         style = MaterialTheme.typography.labelMedium,
-        color = Color.White,
+        color = heroVoteAccentArgb(rating.text)?.let { Color(it.toInt()) } ?: Color.White,
         modifier = modifier
             .background(Color.Black.copy(alpha = 0.78f), RoundedCornerShape(4.dp))
             .padding(horizontal = 5.dp, vertical = 2.dp)
