@@ -3,6 +3,8 @@ package com.nuvio.tv.data.repository
 import android.content.Context
 import android.util.Log
 import com.nuvio.tv.core.network.NetworkResult
+import com.nuvio.tv.core.tmdb.LampaNativeHome
+import com.nuvio.tv.core.tmdb.LampaNativeCatalogSource
 import com.nuvio.tv.core.network.safeApiCall
 import com.nuvio.tv.core.poster.withCustomPosterUrls
 import com.nuvio.tv.data.mapper.toDomainOrNull
@@ -28,7 +30,8 @@ class CatalogRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val api: AddonApi,
     private val layoutPreferenceDataStore: LayoutPreferenceDataStore,
-    private val serverCatalog: ServerCatalog
+    private val serverCatalog: ServerCatalog,
+    private val lampaNativeCatalogSource: LampaNativeCatalogSource
 ) : CatalogRepository {
     companion object {
         private const val TAG = "CatalogRepository"
@@ -48,6 +51,24 @@ class CatalogRepositoryImpl @Inject constructor(
         posterScreen: com.nuvio.tv.core.poster.CustomPosterScreen
     ): Flow<NetworkResult<CatalogRow>> = flow {
         emit(NetworkResult.Loading)
+
+        if (addonBaseUrl == LampaNativeHome.BASE_URL) {
+            val row = try {
+                lampaNativeCatalogSource.catalog(catalogId, catalogName, type, skip)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "Native TMDB catalog failed: $catalogId", error)
+                emit(NetworkResult.Error(error.message ?: "Native catalog unavailable"))
+                return@flow
+            }
+            val posterPattern = layoutPreferenceDataStore.customPosterUrlPattern.first()
+            val enabledScreens = layoutPreferenceDataStore.customPosterEnabledScreens.first()
+            emit(NetworkResult.Success(row.copy(items = row.items.withCustomPosterUrls(
+                com.nuvio.tv.core.poster.patternForScreen(posterPattern, posterScreen, enabledScreens)
+            ))))
+            return@flow
+        }
 
         if (ServerCatalog.isServerAddon(addonBaseUrl)) {
             val row = try {
