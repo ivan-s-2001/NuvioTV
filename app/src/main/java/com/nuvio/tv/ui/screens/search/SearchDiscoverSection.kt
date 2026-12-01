@@ -640,6 +640,10 @@ internal fun DiscoverGrid(
             }
             return@LaunchedEffect
         }
+        if (gridState.layoutInfo.visibleItemsInfo.none { it.index == effectiveFocusedItemIndex }) {
+            gridState.scrollToItem(effectiveFocusedItemIndex)
+        }
+        repeat(2) { withFrameNanos { } }
         try {
             restoreFocusRequester.requestFocus()
         } catch (_: Exception) {
@@ -758,7 +762,7 @@ internal fun DiscoverGrid(
     ) {
         itemsIndexed(
             items = items,
-            key = { index, item -> item.id.ifEmpty { "discover_$index" } },
+            key = { index, item -> if (item.id.isEmpty()) "discover_$index" else "${item.apiType}:${item.id}" },
             contentType = { _, _ -> "content_card" }
         ) { index, item ->
             val itemFocusReq = remember(index) { itemFocusRequesters.getOrPut(index) { FocusRequester() } }
