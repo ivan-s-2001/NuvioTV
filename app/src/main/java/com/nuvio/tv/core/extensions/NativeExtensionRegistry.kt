@@ -2,6 +2,7 @@ package com.nuvio.tv.core.extensions
 
 import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.model.Meta
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -14,7 +15,7 @@ import java.util.concurrent.atomic.AtomicLong
  * Versioned, trusted APK extension API. No reflection, downloaded DEX, arbitrary
  * Compose mutations, or access to credentials. Hooks are deliberately narrow.
  */
-enum class ExtensionCapability { HOME_ORDER, CATALOG_CARD }
+enum class ExtensionCapability { HOME_ORDER, CATALOG_CARD, DETAIL_METADATA }
 
 data class ExtensionDescriptor(
     val id: String,
@@ -40,9 +41,15 @@ interface CatalogCardExtension : NativeExtension {
     fun decorate(row: CatalogRow, card: MetaPreview): CardArtworkPatch?
 }
 
+/** Detail hooks may fill optional artwork, not replace IDs, episodes or streams. */
+interface DetailMetadataExtension : NativeExtension {
+    fun decorateDetail(sourceAddonUrl: String, meta: Meta): CardArtworkPatch?
+}
+
 sealed interface ExtensionEvent {
     data class HomeOrderResolved(val rowCount: Int) : ExtensionEvent
     data class CatalogLoaded(val addonId: String, val itemCount: Int) : ExtensionEvent
+    data class DetailLoaded(val type: String) : ExtensionEvent
     data class HookFailed(val extensionId: String, val capability: ExtensionCapability) : ExtensionEvent
 }
 
@@ -104,6 +111,27 @@ class NativeExtensionRegistry(
             }
         }
         eventBus.publish(ExtensionEvent.HomeOrderResolved(current.size))
+        return current
+    }
+
+    fun decorateDetail(sourceAddonUrl: String, meta: Meta): Meta {
+        var current = meta
+        for (extension in registered.filterIsInstance<DetailMetadataExtension>()) {
+            val capability = ExtensionCapability.DETAIL_METADATA
+            if (capability !in extension.descriptor.capabilities) continue
+            try {
+                val landscape = extension.decorateDetail(sourceAddonUrl, current)?.landscapePoster
+                    ?.takeIf { it.startsWith("https://") && it.length <= 2048 }
+                if (current.landscapePoster.isNullOrBlank() && landscape != null) {
+                    current = current.copy(landscapePoster = landscape)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                failed(extension, capability)
+            }
+        }
+        eventBus.publish(ExtensionEvent.DetailLoaded(current.apiType))
         return current
     }
 
