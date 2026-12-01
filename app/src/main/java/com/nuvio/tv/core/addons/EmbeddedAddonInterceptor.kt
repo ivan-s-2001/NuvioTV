@@ -38,6 +38,9 @@ class EmbeddedAddonInterceptor(
         const val STUDIOS = "https://ultimate.nuvio.invalid/studios"
         const val ANIME = "https://ultimate.nuvio.invalid/anime"
         val defaults = listOf(DISCOVERY, COLLECTIONS, STUDIOS, ANIME)
+        fun isEmbeddedUrl(url: String): Boolean = defaults.any {
+            it.equals(url.substringBefore('?').trimEnd('/').removeSuffix("/manifest.json"), ignoreCase = true)
+        }
         private const val PAGE_SIZE = 20
     }
 
