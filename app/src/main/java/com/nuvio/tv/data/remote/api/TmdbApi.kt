@@ -659,7 +659,6 @@ data class TmdbKeywordSearchResult(
 @JsonClass(generateAdapter = true)
 data class TmdbDiscoverResult(
     @Json(name = "id") val id: Int,
-    @Json(name = "adult") val adult: Boolean? = null,
     @Json(name = "title") val title: String? = null,
     @Json(name = "name") val name: String? = null,
     @Json(name = "original_title") val originalTitle: String? = null,
@@ -671,7 +670,8 @@ data class TmdbDiscoverResult(
     @Json(name = "first_air_date") val firstAirDate: String? = null,
     @Json(name = "vote_average") val voteAverage: Double? = null,
     @Json(name = "vote_count") val voteCount: Int? = null,
-    @Json(name = "popularity") val popularity: Double? = null
+    @Json(name = "popularity") val popularity: Double? = null,
+    @Json(name = "adult") val adult: Boolean? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -718,7 +718,6 @@ data class TmdbPersonCreditsResponse(
 @JsonClass(generateAdapter = true)
 data class TmdbPersonCreditCast(
     @Json(name = "id") val id: Int,
-    @Json(name = "adult") val adult: Boolean? = null,
     @Json(name = "title") val title: String? = null,
     @Json(name = "name") val name: String? = null,
     @Json(name = "original_title") val originalTitle: String? = null,
@@ -732,7 +731,8 @@ data class TmdbPersonCreditCast(
     @Json(name = "vote_average") val voteAverage: Double? = null,
     @Json(name = "vote_count") val voteCount: Int? = null,
     @Json(name = "overview") val overview: String? = null,
-    @Json(name = "genre_ids") val genreIds: List<Int>? = null
+    @Json(name = "genre_ids") val genreIds: List<Int>? = null,
+    @Json(name = "adult") val adult: Boolean? = null
 )
 
 @JsonClass(generateAdapter = true)
