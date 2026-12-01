@@ -61,6 +61,8 @@ object NativeLampaHomeCatalogs {
     private fun genresFor(media: TmdbCollectionMediaType) =
         if (media == TmdbCollectionMediaType.TV) tvGenres else movieGenres
 
+    fun genreOptions(media: TmdbCollectionMediaType): Map<String, String> = genresFor(media).toMap()
+
     private val genreRecipes = movieGenres.map { (id, title) ->
         TmdbCollectionSource(TmdbCollectionSourceType.DISCOVER, title,
             mediaType = TmdbCollectionMediaType.MOVIE,
@@ -118,11 +120,16 @@ object NativeLampaHomeCatalogs {
 
     fun isNative(baseUrl: String): Boolean = baseUrl == BASE
 
-    fun source(id: String, type: String, onlyHomeReleased: Boolean, genre: String? = null): TmdbCollectionSource? {
+    fun source(id: String, type: String, onlyHomeReleased: Boolean, genre: String? = null,
+        filters: NativeDiscoverFilters = NativeDiscoverFilters()): TmdbCollectionSource? {
         val recipe = (recipes + browseRecipes).firstOrNull {
             val expected = if (it.mediaType == TmdbCollectionMediaType.TV) ContentType.SERIES else ContentType.MOVIE
             catalogId(it) == id && ContentType.fromString(type) == expected
         } ?: return null
+        if (!filters.isEmpty) {
+            if (genre != null) return null
+            return NativeDiscoverOptions.apply(recipe, filters)
+        }
         if (genre != null) {
             if (!supportsGenre(recipe)) return null
             val genreId = genresFor(recipe.mediaType).firstOrNull { it.second == genre || it.first == genre }?.first

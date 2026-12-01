@@ -1,0 +1,146 @@
+package com.nuvio.tv.domain.model
+
+import java.time.LocalDate
+import java.util.Locale
+
+data class NativeDiscoverFilters(
+    val genres: Set<String> = emptySet(),
+    val languages: Set<String> = emptySet(),
+    val year: String? = null,
+    val rating: String? = null,
+    val country: String? = null
+) {
+    val isEmpty: Boolean get() = genres.isEmpty() && languages.isEmpty() &&
+        year == null && rating == null && country == null
+
+    fun toArgs(): Map<String, String> = buildMap {
+        if (genres.isNotEmpty()) put("native_genres", genres.sorted().joinToString(","))
+        if (languages.isNotEmpty()) put("native_languages", languages.sorted().joinToString(","))
+        year?.let { put("native_year", it) }
+        rating?.let { put("native_rating", it) }
+        country?.let { put("native_country", it) }
+    }
+
+    companion object {
+        fun fromArgs(args: Map<String, String>) = NativeDiscoverFilters(
+            genres = args["native_genres"]?.split(",")?.filter { it.isNotBlank() }?.toSet().orEmpty(),
+            languages = args["native_languages"]?.split(",")?.filter { it.isNotBlank() }?.toSet().orEmpty(),
+            year = args["native_year"], rating = args["native_rating"], country = args["native_country"]
+        )
+    }
+}
+
+object NativeDiscoverOptions {
+    // All language entries from Lampa content_filter/data.js and lang/ru.js.
+    val languages = linkedMapOf(
+        "ru" to "Русский",
+        "uk" to "Украинский",
+        "en" to "Английский",
+        "be" to "Белорусский",
+        "zh|cn" to "Китайский",
+        "ja" to "Японский",
+        "ko" to "Корейский",
+        "af" to "Африкаанс",
+        "sq" to "Албанский",
+        "ar" to "Арабский",
+        "az" to "Азербайджанский",
+        "hy" to "Армянский",
+        "ba" to "Башкирский",
+        "bg" to "Болгарский",
+        "bn" to "Бенгальский",
+        "bs" to "Боснийский",
+        "ca" to "Каталанский",
+        "ce" to "Чеченский",
+        "cs" to "Чешский",
+        "da" to "Датский",
+        "ka" to "Грузинский",
+        "de" to "Немецкий",
+        "el" to "Греческий",
+        "es" to "Испанский",
+        "et" to "Эстонский",
+        "fa" to "Персидский",
+        "fi" to "Финский",
+        "fr" to "Французский",
+        "ga" to "Ирландский",
+        "gl" to "Галисийский",
+        "gn" to "Гуарани",
+        "he" to "Иврит",
+        "hi" to "Хинди",
+        "hr" to "Хорватский",
+        "hu" to "Венгерский",
+        "id" to "Индонезийский",
+        "is" to "Исландский",
+        "it" to "Итальянский",
+        "kk" to "Казахский",
+        "ks" to "Кашмири",
+        "ku" to "Курдский",
+        "ky" to "Киргизский",
+        "lt" to "Литовский",
+        "lv" to "Латышский",
+        "mi" to "Маори",
+        "mk" to "Македонский",
+        "mn" to "Монгольский",
+        "mt" to "Мальтийский",
+        "no|nb|nn" to "Норвежский",
+        "ne" to "Непальский",
+        "nl" to "Нидерландский",
+        "pa" to "Панджаби",
+        "pl" to "Польский",
+        "ps" to "Пушту",
+        "pt" to "Португальский",
+        "ro" to "Румынский",
+        "si" to "Сингальский",
+        "sk" to "Словацкий",
+        "sl" to "Словенский",
+        "sm" to "Самоанский",
+        "so" to "Сомалийский",
+        "sr" to "Сербский",
+        "sv" to "Шведский",
+        "sw" to "Суахили",
+        "ta" to "Тамильский",
+        "tg" to "Таджикский",
+        "th" to "Тайский",
+        "tk" to "Туркменский",
+        "tr" to "Турецкий",
+        "tt" to "Татарский",
+        "ur" to "Урду",
+        "uz" to "Узбекский",
+        "vi" to "Вьетнамский",
+        "yi" to "Идиш"
+    )
+    val ratings = listOf("8", "6", "4", "2", "1-3", "3-6", "6-8", "8-9")
+    fun years(today: LocalDate = LocalDate.now()): List<String> = buildList {
+        val y = today.year
+        repeat(5) { add((y - it).toString()) }
+        for (i in 95 downTo 5 step 5) {
+            val lower = y - (99 - i)
+            add("$lower:${lower + 5}")
+        }
+    }
+    val countries: Set<String> = Locale.getISOCountries().toSet()
+    fun countryLabel(code: String): String = Locale("", code).getDisplayCountry(Locale.forLanguageTag("ru"))
+
+    fun apply(base: TmdbCollectionSource, selected: NativeDiscoverFilters): TmdbCollectionSource? {
+        if (selected.isEmpty) return base
+        if (base.filters.catalogFeed != null || base.filters.withGenres != null) return null
+        val allowedGenres = NativeLampaHomeCatalogs.genreOptions(base.mediaType).keys
+        if (!allowedGenres.containsAll(selected.genres) || !languages.keys.containsAll(selected.languages) ||
+            selected.rating?.let { it !in ratings } == true ||
+            selected.country?.let { it !in countries } == true ||
+            selected.year?.let { it !in years() } == true) return null
+        val f = base.filters
+        val years = selected.year?.split(":")
+        val rating = selected.rating?.split("-")
+        return base.copy(filters = f.copy(
+            withGenres = selected.genres.sorted().joinToString(",").takeIf { it.isNotBlank() } ?: f.withGenres,
+            withOriginalLanguage = selected.languages.flatMap { it.split("|") }.distinct().sorted()
+                .joinToString("|").takeIf { it.isNotBlank() } ?: f.withOriginalLanguage,
+            year = years?.singleOrNull()?.toInt() ?: f.year,
+            releaseDateGte = if (years?.size == 2) "${years[0]}-01-01" else f.releaseDateGte,
+            releaseDateLte = if (years?.size == 2) "${years[1]}-12-31" else f.releaseDateLte,
+            voteAverageGte = rating?.firstOrNull()?.toDouble() ?: f.voteAverageGte,
+            voteAverageLte = rating?.getOrNull(1)?.toDouble() ?: f.voteAverageLte,
+            withOriginCountry = selected.country ?: f.withOriginCountry
+        ))
+    }
+}
