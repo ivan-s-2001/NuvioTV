@@ -1,0 +1,272 @@
+package com.nuvio.tv.core.addons
+
+import com.google.gson.Gson
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import com.nuvio.tv.BuildConfig
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import java.io.IOException
+import java.time.LocalDate
+import java.util.concurrent.TimeUnit
+
+/**
+ * In-process Stremio-compatible transport. The reserved .invalid hostname
+ * never goes to DNS. Only our exact host is handled; other addons are unchanged.
+ * Catalog recipes follow Lampa's TMDB source and New Category approach.
+ */
+class EmbeddedAddonInterceptor(
+    private val upstream: OkHttpClient = OkHttpClient.Builder()
+        .callTimeout(12, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build(),
+    private val apiKey: String = BuildConfig.TMDB_API_KEY,
+    private val today: () -> LocalDate = { LocalDate.now() }
+) : Interceptor {
+    companion object {
+        const val HOST = "ultimate.nuvio.invalid"
+        const val DISCOVERY = "https://ultimate.nuvio.invalid/discovery"
+        const val COLLECTIONS = "https://ultimate.nuvio.invalid/collections"
+        const val STUDIOS = "https://ultimate.nuvio.invalid/studios"
+        const val ANIME = "https://ultimate.nuvio.invalid/anime"
+        val defaults = listOf(DISCOVERY, COLLECTIONS, STUDIOS, ANIME)
+        private const val PAGE_SIZE = 20
+    }
+
+    private data class Recipe(
+        val group: String, val type: String, val id: String, val name: String,
+        val endpoint: String, val filters: Map<String, String> = emptyMap(),
+        val home: Boolean = true, val search: Boolean = false
+    )
+    private val gson = Gson()
+    private data class CacheEntry(val value: JsonObject, val expires: Long)
+    private val cache = object : LinkedHashMap<String, CacheEntry>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CacheEntry>?) =
+            size > 200
+    }
+
+    private fun recipes(): List<Recipe> = buildList {
+        val date = today()
+        fun addRow(group: String, type: String, id: String, name: String,
+                   endpoint: String, filters: Map<String, String> = emptyMap(),
+                   home: Boolean = true, search: Boolean = false) {
+            add(Recipe(group, type, id, name, endpoint, filters, home, search))
+        }
+        for (type in listOf("movie", "series")) {
+            val tm = if (type == "movie") "movie" else "tv"
+            val suffix = if (type == "movie") "фильмы" else "сериалы"
+            val dateField = if (type == "movie") "primary_release_date" else "first_air_date"
+            val released = mapOf("$dateField.lte" to date.toString(), "sort_by" to "popularity.desc")
+            addRow("discovery", type, "trending-day", "В тренде сегодня · $suffix", "trending/$tm/day")
+            addRow("discovery", type, "trending-week", "Популярное за неделю · $suffix", "trending/$tm/week")
+            addRow("discovery", type, "popular", "Популярные $suffix", "$tm/popular", home = false)
+            addRow("discovery", type, "top", "Лучшие $suffix", "$tm/top_rated")
+            addRow("discovery", type, "recent", "Новинки · $suffix", "discover/$tm",
+                released + ("$dateField.gte" to date.minusDays(90).toString()))
+            addRow("discovery", type, "search", "Поиск · $suffix", "search/$tm", home = false, search = true)
+            addRow("collections", type, "russian", "Российские $suffix", "discover/$tm",
+                released + ("with_original_language" to "ru"))
+            addRow("collections", type, "hidden-gems", "Скрытые жемчужины · $suffix", "discover/$tm",
+                released + mapOf("vote_average.gte" to "7.5", "vote_count.gte" to "100",
+                    "vote_count.lte" to "1500", "sort_by" to "vote_average.desc"))
+            addRow("collections", type, "rewatch", "Стоит пересмотреть · $suffix", "discover/$tm",
+                released + mapOf("$dateField.gte" to date.minusYears(7).toString(),
+                    "$dateField.lte" to date.minusYears(2).toString(), "vote_average.gte" to "7"))
+            for ((id, name) in listOf(35 to "Комедии", 18 to "Драмы", 80 to "Криминал",
+                16 to "Анимация", 9648 to "Детективы", 99 to "Документальные")) {
+                addRow("collections", type, "genre-$id", "$name · $suffix", "discover/$tm",
+                    released + ("with_genres" to id.toString()), home = false)
+            }
+            val extraGenres = if (type == "movie") listOf(28 to "Боевики", 27 to "Ужасы", 878 to "Фантастика", 53 to "Триллеры")
+                else listOf(10759 to "Приключения", 10765 to "Фантастика и фэнтези")
+            for ((id, name) in extraGenres) {
+                addRow("collections", type, "genre-$id", "$name · $suffix", "discover/$tm",
+                    released + ("with_genres" to id.toString()), home = false)
+            }
+            for (year in listOf(1980, 1990, 2000, 2010, 2020)) {
+                addRow("collections", type, "decade-$year", "${year}-е · $suffix", "discover/$tm",
+                    released + mapOf("$dateField.gte" to "$year-01-01",
+                        "$dateField.lte" to minOf(date, LocalDate.of(year + 9, 12, 31)).toString()),
+                    home = false)
+            }
+            addRow("anime", type, "popular", "Популярное аниме · $suffix", "discover/$tm",
+                released + mapOf("with_genres" to "16", "with_original_language" to "ja"))
+            addRow("anime", type, "recent", "Новое аниме · $suffix", "discover/$tm",
+                released + mapOf("with_genres" to "16", "with_original_language" to "ja",
+                    "$dateField.gte" to date.minusDays(180).toString()))
+            addRow("anime", type, "top", "Лучшее аниме · $suffix", "discover/$tm",
+                released + mapOf("with_genres" to "16", "with_original_language" to "ja",
+                    "vote_count.gte" to "100", "sort_by" to "vote_average.desc"), home = false)
+        }
+        addRow("discovery", "movie", "digital", "Свежие цифровые релизы", "discover/movie",
+            mapOf("with_release_type" to "4|5|6", "release_date.gte" to date.minusDays(90).toString(),
+                "release_date.lte" to date.toString(), "sort_by" to "popularity.desc"))
+        addRow("discovery", "movie", "upcoming", "Скоро в кино", "movie/upcoming", home = false)
+        for ((id, name) in listOf(213 to "Netflix", 2739 to "Disney+", 1024 to "Prime Video",
+            2552 to "Apple TV", 49 to "HBO", 453 to "Hulu")) {
+            addRow("studios", "series", "network-$id", "Сериалы $name", "discover/tv",
+                mapOf("with_networks" to id.toString(), "first_air_date.lte" to date.toString(),
+                    "sort_by" to "popularity.desc"))
+        }
+        for ((id, name) in listOf(420 to "Marvel Studios", 2 to "Disney", 3 to "Pixar",
+            174 to "Warner Bros.", 10342 to "Studio Ghibli")) {
+            addRow("studios", "movie", "company-$id", "Фильмы $name", "discover/movie",
+                mapOf("with_companies" to id.toString(), "primary_release_date.lte" to date.toString(),
+                    "sort_by" to "popularity.desc"), home = false)
+        }
+    }
+
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        if (request.url.host != HOST) return chain.proceed(request)
+        if (request.method != "GET") return reply(request, 405, mapOf("error" to "GET only"))
+        val path = request.url.pathSegments
+        val group = path.firstOrNull().orEmpty()
+        if (group !in listOf("discovery", "collections", "studios", "anime"))
+            return reply(request, 404, mapOf("error" to "Unknown addon"))
+        return try {
+            when {
+                path.size == 2 && path[1] == "manifest.json" -> reply(request, 200, manifest(group))
+                path.size in 4..5 && path[1] == "catalog" -> {
+                    val recipe = recipes().firstOrNull {
+                        it.group == group && it.type == path[2] && it.id == path[3].removeSuffix(".json")
+                    } ?: return reply(request, 404, mapOf("error" to "Unknown catalog"))
+                    val extra = path.getOrNull(4).orEmpty().removeSuffix(".json")
+                        .split('&').mapNotNull { item ->
+                            val split = item.split('=', limit = 2)
+                            if (split.size == 2) split[0] to split[1] else null
+                        }.toMap()
+                    val skip = (extra["skip"] ?: request.url.queryParameter("skip"))
+                        ?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                    val search = (extra["search"] ?: request.url.queryParameter("search")).orEmpty().trim()
+                    reply(request, 200, catalog(recipe, skip, search))
+                }
+                group == "discovery" && path.size == 4 && path[1] == "meta" ->
+                    reply(request, 200, metadata(path[2], path[3].removeSuffix(".json")))
+                else -> reply(request, 404, mapOf("error" to "Unknown resource"))
+            }
+        } catch (_: IOException) {
+            reply(request, 502, mapOf("error" to "TMDB temporarily unavailable"))
+        } catch (_: IllegalStateException) {
+            reply(request, 502, mapOf("error" to "Invalid TMDB response"))
+        } catch (_: com.google.gson.JsonParseException) {
+            reply(request, 502, mapOf("error" to "Invalid TMDB response"))
+        }
+    }
+
+    private fun manifest(group: String): Map<String, Any> {
+        val name = when (group) {
+            "discovery" -> "Главная и поиск"
+            "collections" -> "Коллекции"
+            "studios" -> "Студии и платформы"
+            else -> "Аниме"
+        }
+        val resources = mutableListOf<Any>("catalog")
+        if (group == "discovery") resources.add(mapOf("name" to "meta",
+            "types" to listOf("movie", "series"), "idPrefixes" to listOf("tmdb:")))
+        return mapOf(
+            "id" to "local.nuvio.ultimate.$group", "version" to "0.1.0", "name" to "Ultimate · $name",
+            "description" to "Динамические каталоги TMDB, встроенные в Nuvio. Без внешнего сервера.",
+            "language" to "ru", "types" to listOf("movie", "series"), "resources" to resources,
+            "catalogs" to recipes().filter { it.group == group }.map { row ->
+                val extra = mutableListOf(mapOf<String, Any>("name" to "skip"))
+                if (row.search) extra.add(mapOf("name" to "search", "isRequired" to true))
+                mapOf("id" to row.id, "type" to row.type, "name" to row.name,
+                    "pageSize" to PAGE_SIZE, "showInHome" to row.home, "extra" to extra)
+            }
+        )
+    }
+
+    private fun catalog(row: Recipe, skip: Int, search: String): Map<String, Any> {
+        if (skip >= PAGE_SIZE * 500 || (row.search && search.isBlank()))
+            return mapOf("metas" to emptyList<Any>())
+        val params = row.filters + ("page" to (skip / PAGE_SIZE + 1).toString()) +
+            if (row.search) mapOf("query" to search.take(200)) else emptyMap()
+        val data = tmdb(row.endpoint, params + ("include_adult" to "false"))
+        val list = data.getAsJsonArray("results")?.map { element ->
+            val item = element.takeIf { it.isJsonObject }?.asJsonObject
+            if (item == null || item.string("adult") == "true") null else preview(item, row.type)
+        }.orEmpty().drop(skip % PAGE_SIZE)
+        // Preserve null slots so Nuvio's raw-count pagination does not repeat results.
+        return mapOf("metas" to list)
+    }
+
+    private fun metadata(type: String, id: String): Map<String, Any?> {
+        if (type !in listOf("movie", "series") || !Regex("tmdb:[0-9]+").matches(id))
+            return mapOf("meta" to null)
+        val tm = if (type == "movie") "movie" else "tv"
+        val data = tmdb("$tm/${id.substringAfter(':')}", mapOf("append_to_response" to "external_ids,credits,videos"))
+        val meta = preview(data, type)?.toMutableMap() ?: return mapOf("meta" to null)
+        data.getAsJsonObject("external_ids")?.string("imdb_id")?.let { meta["imdb_id"] = it }
+        data.getAsJsonArray("genres")?.let { genres ->
+            meta["genres"] = genres.mapNotNull { it.asJsonObject.string("name") }
+        }
+        data.getAsJsonObject("credits")?.getAsJsonArray("cast")?.let { cast ->
+            meta["cast"] = cast.take(20).mapNotNull { it.asJsonObject.string("name") }
+        }
+        data.string("status")?.let { meta["status"] = it }
+        data.string("runtime")?.takeIf { it != "0" }?.let { meta["runtime"] = "$it min" }
+        if (type == "series") {
+            val videos = mutableListOf<Map<String, Any>>()
+            data.getAsJsonArray("seasons")?.forEach { el ->
+                val season = el.asJsonObject
+                val number = season.string("season_number")?.toIntOrNull() ?: return@forEach
+                val count = season.string("episode_count")?.toIntOrNull() ?: return@forEach
+                if (number < 0 || count !in 1..3000) return@forEach
+                for (episode in 1..count) {
+                    if (videos.size >= 10000) break
+                    videos.add(mapOf("id" to "$id:$number:$episode", "season" to number,
+                        "episode" to episode, "name" to "Серия $episode"))
+                }
+            }
+            meta["videos"] = videos
+        }
+        return mapOf("meta" to meta)
+    }
+
+    private fun preview(item: JsonObject, type: String): Map<String, Any>? {
+        val id = item.string("id")?.toLongOrNull()?.takeIf { it > 0 } ?: return null
+        val title = item.string(if (type == "movie") "title" else "name")
+            ?: item.string(if (type == "movie") "original_title" else "original_name") ?: return null
+        val date = item.string(if (type == "movie") "release_date" else "first_air_date")
+        return mutableMapOf<String, Any>("id" to "tmdb:$id", "type" to type, "name" to title).apply {
+            item.string("poster_path")?.let { put("poster", "https://image.tmdb.org/t/p/w500$it") }
+            item.string("backdrop_path")?.let { put("background", "https://image.tmdb.org/t/p/w1280$it") }
+            item.string("overview")?.let { put("description", it) }
+            date?.let { put("releaseInfo", it.take(4)) }
+        }
+    }
+
+    private fun JsonObject.string(key: String): String? =
+        get(key)?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() }
+
+    private fun tmdb(endpoint: String, params: Map<String, String>): JsonObject {
+        if (apiKey.isBlank()) throw IOException("TMDB key not configured")
+        val url: HttpUrl = ("https://api.themoviedb.org/3/" + endpoint).toHttpUrl().newBuilder()
+            .addQueryParameter("api_key", apiKey).addQueryParameter("language", "ru-RU")
+            .apply { params.toSortedMap().forEach { (key, value) -> addQueryParameter(key, value) } }.build()
+        val key = endpoint + "?" + params.toSortedMap()
+        val now = System.currentTimeMillis()
+        synchronized(cache) { cache[key]?.takeIf { it.expires > now }?.let { return it.value } }
+        val data = upstream.newCall(Request.Builder().url(url).build()).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("TMDB HTTP " + response.code)
+            JsonParser.parseString(response.body?.string() ?: throw IOException("Missing response")).asJsonObject
+        }
+        synchronized(cache) { cache[key] = CacheEntry(data, now + 15 * 60 * 1000L) }
+        return data
+    }
+
+    private fun reply(request: Request, code: Int, body: Any): Response =
+        Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code)
+            .message(if (code == 200) "OK" else "Embedded addon error")
+            .header("Content-Type", "application/json")
+            .body(gson.toJson(body).toResponseBody("application/json".toMediaType())).build()
+}
