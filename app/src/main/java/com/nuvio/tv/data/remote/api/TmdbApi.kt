@@ -6,8 +6,19 @@ import retrofit2.Response
 import retrofit2.http.GET
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.QueryMap
 
 interface TmdbApi {
+    /** Fixed internal catalog endpoints, supplied by LampaHomeCatalogs. */
+    @GET("{catalog_path}")
+    suspend fun getHomeCatalog(
+        @Path("catalog_path", encoded = true) catalogPath: String,
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String,
+        @Query("page") page: Int,
+        @QueryMap query: Map<String, String>
+    ): Response<TmdbDiscoverResponse>
+
     
     @GET("find/{external_id}")
     suspend fun findByExternalId(
