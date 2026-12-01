@@ -42,8 +42,16 @@ class NativeLampaHomeCatalogsTest {
     @Test
     fun `discover uses original platform IDs and genre mapping without adding home rows`() {
         val catalogs = NativeLampaHomeCatalogs.discoverDescriptor().catalogs
-        assertEquals(66, catalogs.size)
+        assertEquals(101, catalogs.size)
         assertEquals(catalogs.size, catalogs.map { it.id }.distinct().size)
+        val genreCatalogs = catalogs.filter { "-genre-" in it.id }
+        assertEquals(35, genreCatalogs.size)
+        assertEquals(16, genreCatalogs.count { it.id.startsWith("tv-") })
+        genreCatalogs.forEach { catalog ->
+            val recipe = NativeLampaHomeCatalogs.source(catalog.id, catalog.apiType, false)!!
+            assertEquals(catalog.id.substringAfter("-genre-"), recipe.filters.withGenres)
+        }
+        assertNull(NativeLampaHomeCatalogs.source("tv-genre-18", "movie", false))
         val network = catalogs.filter { "-network-" in it.id }
         assertEquals(28, network.size)
         assertEquals(setOf("3871", "3827", "3923", "5806", "4085", "2452", "2493", "2581", "213", "49", "2739", "2552", "1024", "13"),
