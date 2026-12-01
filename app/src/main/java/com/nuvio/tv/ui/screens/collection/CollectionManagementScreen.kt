@@ -286,7 +286,11 @@ fun CollectionManagementScreen(
                 val packInstalled = uiState.collections.any { it.id == LampaCatalogPack.ID }
                 if (!packInstalled) {
                     NuvioButton(
-                        onClick = viewModel::installLampaCatalogPack,
+                        onClick = {
+                            lastFocusedTarget = "new"
+                            pendingFocusTarget = "new"
+                            viewModel.installLampaCatalogPack()
+                        },
                         enabled = headerActionsEnabled
                     ) {
                         Text(stringResource(when {
