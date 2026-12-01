@@ -1,0 +1,21 @@
+<resources>
+    <string name="audio_sync_setting_title">Синхронизация субтитров по звуку</string>
+    <string name="audio_sync_setting_description">Согласовывает субтитры с диалогами, когда обычная автосинхронизация не находит надёжного совпадения.</string>
+    <string name="audio_sync_model_title">Модель английской речи (%1$d МБ)</string>
+    <string name="audio_sync_model_description">Необязательно. Распознаёт английскую речь и сопоставляет её с внешними английскими субтитрами для более быстрой и точной синхронизации. Требует больше ресурсов процессора и памяти.</string>
+    <string name="audio_sync_model_downloading">Загрузка… %1$d%%</string>
+    <string name="audio_sync_model_ready">Загружено. Если возникают проблемы с воспроизведением, удалите модель, чтобы использовать только обнаружение речи.</string>
+    <string name="audio_sync_model_failed">Не удалось загрузить. Нажмите для повторной попытки. Обнаружение речи по-прежнему работает.</string>
+    <string name="audio_sync_model_download">Скачать</string>
+    <string name="audio_sync_model_delete">Удалить</string>
+    <string name="audio_sync_sampling_title">Предварительный анализ звука</string>
+    <string name="audio_sync_sampling_description">Анализирует диалоги заранее для ускорения синхронизации.</string>
+    <string name="audio_sync_sampling_off">Выкл.</string>
+    <string name="audio_sync_sampling_low">Низкий</string>
+    <string name="audio_sync_sampling_high">Высокий</string>
+    <string name="audio_sync_sampling_off_description">Анализирует только воспроизводимый звук, поэтому синхронизация занимает больше времени. Не работает с MPV.</string>
+    <string name="audio_sync_sampling_low_description">Заранее анализирует несколько сцен с диалогами через одно дополнительное соединение, до 75 МБ на фильм или сериал. Также используется вместо высокого режима в сетях с лимитом трафика.</string>
+    <string name="audio_sync_sampling_high_description">Самая быстрая синхронизация. Анализирует больше сцен через несколько соединений, обычно до 150 МБ на фильм или сериал, и сильнее нагружает процессор. Некоторые серверы ограничивают число соединений.</string>
+    <string name="licenses_attributions_audio_sync_title">Синхронизация субтитров по звуку</string>
+    <string name="licenses_attributions_audio_sync_body">Для обнаружения речи используются веса Silero VAD v5 (MIT, Silero Team). Для необязательного распознавания речи — sherpa-onnx (Apache-2.0, k2-fsa) и английская модель Zipformer GigaSpeech (Apache-2.0). Полные уведомления о лицензиях включены в licenses/audio_sync_NOTICE.md.</string>
+</resources>
