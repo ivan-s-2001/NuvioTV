@@ -465,6 +465,14 @@ private fun TmdbDiscoverForm(
             placeholder = stringResource(R.string.collections_editor_tmdb_tv_title_placeholder),
             helper = stringResource(R.string.collections_editor_tmdb_title_helper)
         )
+        if (filters.catalogFeed != null) {
+            Text(stringResource(R.string.lampa_catalog_pack_fixed), style = MaterialTheme.typography.bodySmall)
+            NuvioButton(onClick = { onFiltersChange(filters.copy(catalogFeed = null)) }) {
+                Text(stringResource(R.string.lampa_catalog_pack_convert))
+            }
+            TmdbActionButtons(onSearch = null, onAdd = onAdd, addLabel = actionLabel)
+            return@Column
+        }
         TmdbMediaSortControls(
             mediaType = uiState.tmdbMediaType,
             bothSelected = uiState.tmdbMediaBoth,

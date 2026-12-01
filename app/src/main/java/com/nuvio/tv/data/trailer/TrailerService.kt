@@ -103,7 +103,7 @@ class TrailerService(
         }
         val tmdbLanguage = normalizeTmdbTrailerLanguage(tmdbSettings?.language)
 
-        val cacheKey = "$title|$year|$tmdbId|$type|${maxTrailerVideoHeight()}"
+        val cacheKey = "$title|$year|$tmdbId|$type|$tmdbLanguage|${maxTrailerVideoHeight()}"
 
         cache[cacheKey]?.let { cached ->
             val hit = cached !== NEGATIVE_CACHE

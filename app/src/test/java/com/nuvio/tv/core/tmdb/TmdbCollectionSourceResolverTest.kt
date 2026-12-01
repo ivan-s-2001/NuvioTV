@@ -64,6 +64,79 @@ class TmdbCollectionSourceResolverTest {
     }
 
     @Test
+    fun `core trending uses real endpoint and preserves pagination`() = runTest {
+        val api = mockk<TmdbApi>()
+        coEvery { api.getCatalogFeed("trending/tv/week", any(), "en", 2) } returns Response.success(
+            TmdbDiscoverResponse(page = 2, totalPages = 4,
+                results = listOf(TmdbDiscoverResult(id = 123, name = "Series")))
+        )
+        val source = TmdbCollectionSource(
+            TmdbCollectionSourceType.DISCOVER, "Trending",
+            mediaType = TmdbCollectionMediaType.TV,
+            filters = TmdbCollectionFilters(catalogFeed = com.nuvio.tv.domain.model.TmdbCatalogFeed.TRENDING_WEEK)
+        )
+        val result = TmdbCollectionSourceResolver(context, api, settings).resolve(source, 2)
+            .first { it is NetworkResult.Success } as NetworkResult.Success
+        assertEquals(2, result.data.currentPage)
+        assertTrue(result.data.hasMore)
+        assertEquals("tmdb:123", result.data.items.single().id)
+    }
+
+    @Test
+    fun `home release endpoint uses actual release dates and rolling 90 day window`() = runTest {
+        val api = mockk<TmdbApi>()
+        val today = java.time.LocalDate.now()
+        coEvery { api.discoverHomeReleases(any(), "en", 1, today.minusDays(90).toString(),
+            today.toString(), "4|5|6", "popularity.desc", false) } returns Response.success(
+            TmdbDiscoverResponse(page = 1, totalPages = 1,
+                results = listOf(TmdbDiscoverResult(id = 456, title = "Movie")))
+        )
+        val source = TmdbCollectionSource(
+            TmdbCollectionSourceType.DISCOVER, "Home releases",
+            filters = TmdbCollectionFilters(catalogFeed = com.nuvio.tv.domain.model.TmdbCatalogFeed.HOME_RELEASES)
+        )
+        val result = TmdbCollectionSourceResolver(context, api, settings).resolve(source)
+            .first { it is NetworkResult.Success } as NetworkResult.Success
+        assertEquals("tmdb:456", result.data.items.single().id)
+        assertFalse(result.data.hasMore)
+        val queryNames = TmdbApi::class.java.methods.first { it.name == "discoverHomeReleases" }
+            .parameterAnnotations.flatMap { it.mapNotNull { annotation -> annotation as? Query } }.map { it.value }
+        assertTrue(queryNames.containsAll(listOf("release_date.gte", "release_date.lte", "with_release_type")))
+        assertFalse("primary_release_date.gte" in queryNames)
+    }
+
+    @Test
+    fun `actor directory expands live people once and caches prepared filmographies`() = runTest {
+        val api = mockk<TmdbApi>()
+        coEvery { api.getPopularPeople(any(), "en", 1) } returns Response.success(
+            com.nuvio.tv.data.remote.api.TmdbPopularPeopleResponse(
+                results = listOf(com.nuvio.tv.data.remote.api.TmdbPopularPerson(
+                    id = 42, name = "Actor", popularity = 12.0, knownForDepartment = "Acting",
+                    knownFor = listOf(TmdbDiscoverResult(id = 1))
+                ))
+            )
+        )
+        coEvery { api.getPersonCombinedCredits(42, any(), "en") } returns Response.success(
+            com.nuvio.tv.data.remote.api.TmdbPersonCreditsResponse(
+                cast = (1..6).map { id ->
+                    com.nuvio.tv.data.remote.api.TmdbPersonCreditCast(
+                        id = id, title = "Movie $id", mediaType = "movie",
+                        backdropPath = "/test.jpg", voteCount = 21,
+                        releaseDate = "2024-01-0$id"
+                    )
+                }
+            )
+        )
+        val resolver = TmdbCollectionSourceResolver(context, api, settings)
+        val first = resolver.resolveActorDirectory(TmdbCollectionMediaType.MOVIE)
+        assertEquals(42, first.single().first.tmdbId)
+        assertEquals((6 downTo 1).map { "tmdb:$it" }, first.single().second.items.map { it.id })
+        assertEquals(first, resolver.resolveActorDirectory(TmdbCollectionMediaType.MOVIE))
+        io.mockk.coVerify(exactly = 1) { api.getPopularPeople(any(), "en", 1) }
+        io.mockk.coVerify(exactly = 1) { api.getPersonCombinedCredits(42, any(), "en") }
+    }
+
+    @Test
     fun `list source maps items and pagination`() = runTest {
         val api = mockk<TmdbApi>()
         coEvery { api.getListDetails(44, any(), "en", 2) } returns Response.success(

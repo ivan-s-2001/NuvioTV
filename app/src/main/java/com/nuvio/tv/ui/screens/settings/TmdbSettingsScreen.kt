@@ -136,6 +136,15 @@ fun TmdbSettingsContent(
                     )
                 }
 
+                item(key = "tmdb_only_home_released_catalogs") {
+                    SettingsToggleRow(
+                        title = stringResource(R.string.lampa_home_released_title),
+                        subtitle = stringResource(R.string.lampa_home_released_subtitle),
+                        checked = uiState.onlyHomeReleasedCatalogs,
+                        onToggle = { viewModel.onEvent(TmdbSettingsEvent.ToggleOnlyHomeReleasedCatalogs(!uiState.onlyHomeReleasedCatalogs)) }
+                    )
+                }
+
                 item(key = "tmdb_artwork") {
                     SettingsToggleRow(
                         title = stringResource(R.string.tmdb_artwork_title),

@@ -28,7 +28,10 @@ class CatalogRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val api: AddonApi,
     private val layoutPreferenceDataStore: LayoutPreferenceDataStore,
-    private val serverCatalog: ServerCatalog
+    private val serverCatalog: ServerCatalog,
+    private val tmdbCollectionSourceResolver: com.nuvio.tv.core.tmdb.TmdbCollectionSourceResolver,
+    private val tmdbSettingsDataStore: com.nuvio.tv.data.local.TmdbSettingsDataStore,
+    private val historyRecommendations: com.nuvio.tv.core.tmdb.LampaHistoryRecommendations
 ) : CatalogRepository {
     companion object {
         private const val TAG = "CatalogRepository"
@@ -48,6 +51,56 @@ class CatalogRepositoryImpl @Inject constructor(
         posterScreen: com.nuvio.tv.core.poster.CustomPosterScreen
     ): Flow<NetworkResult<CatalogRow>> = flow {
         emit(NetworkResult.Loading)
+
+        if (com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.isNative(addonBaseUrl)) {
+            val provider = com.nuvio.tv.domain.model.NativeLampaHomeCatalogs
+            val settings = tmdbSettingsDataStore.settings.first()
+            val homeReleaseOnly = settings.onlyHomeReleasedCatalogs &&
+                posterScreen == com.nuvio.tv.core.poster.CustomPosterScreen.HOME &&
+                extraArgs["native_kind"] == null
+            if (addonId == provider.ID && catalogId == provider.RECOMMENDATIONS_ID && type == "movie" && skip >= 0 && skip % provider.PAGE_SIZE == 0) {
+                val items = historyRecommendations.load(settings.language, homeReleaseOnly)
+                val pattern = layoutPreferenceDataStore.customPosterUrlPattern.first()
+                val screens = layoutPreferenceDataStore.customPosterEnabledScreens.first()
+                val pageItems = items.drop(skip).take(provider.PAGE_SIZE).withCustomPosterUrls(
+                    com.nuvio.tv.core.poster.patternForScreen(pattern, posterScreen, screens))
+                emit(NetworkResult.Success(CatalogRow(addonId = addonId, addonName = addonName,
+                    addonBaseUrl = addonBaseUrl, catalogId = catalogId, catalogName = catalogName,
+                    type = ContentType.MOVIE, items = pageItems, currentPage = skip / provider.PAGE_SIZE,
+                    supportsSkip = true, skipStep = provider.PAGE_SIZE, nextSkip = skip + provider.PAGE_SIZE,
+                    hasMore = skip + provider.PAGE_SIZE < items.size)))
+                return@flow
+            }
+            val source = provider.source(catalogId, type, homeReleaseOnly, extraArgs["genre"],
+                com.nuvio.tv.domain.model.NativeDiscoverFilters.fromArgs(extraArgs),
+                extraArgs["native_kind"]?.let { name -> com.nuvio.tv.domain.model.NativeDiscoverKind.entries.firstOrNull { it.name == name } })
+            if (addonId != provider.ID || source == null || skip < 0 || skip % provider.PAGE_SIZE != 0) {
+                emit(NetworkResult.Error(context.getString(com.nuvio.tv.R.string.tmdb_error_load_source)))
+                return@flow
+            }
+            val pattern = layoutPreferenceDataStore.customPosterUrlPattern.first()
+            val screens = layoutPreferenceDataStore.customPosterEnabledScreens.first()
+            tmdbCollectionSourceResolver.resolve(source, skip / provider.PAGE_SIZE + 1, homeReleaseOnly).collect { result ->
+                when (result) {
+                    is NetworkResult.Success -> {
+                        val row = result.data
+                        emit(NetworkResult.Success(row.copy(
+                            addonId = addonId, addonName = addonName, addonBaseUrl = addonBaseUrl,
+                            catalogId = catalogId, catalogName = catalogName, rawType = type,
+                            items = row.items.withCustomPosterUrls(
+                                com.nuvio.tv.core.poster.patternForScreen(pattern, posterScreen, screens)
+                            ),
+                            currentPage = (row.currentPage - 1).coerceAtLeast(0),
+                            supportsSkip = true, skipStep = provider.PAGE_SIZE,
+                            nextSkip = row.currentPage * provider.PAGE_SIZE
+                        )))
+                    }
+                    is NetworkResult.Error -> emit(result)
+                    NetworkResult.Loading -> Unit
+                }
+            }
+            return@flow
+        }
 
         if (ServerCatalog.isServerAddon(addonBaseUrl)) {
             val row = try {

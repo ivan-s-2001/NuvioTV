@@ -510,6 +510,8 @@ private fun HeroTitleContent(
         val secondaryHighlightText = secondaryMeta.highlightText
         val ageRatingBadge = secondaryMeta.ageRating
         val statusBadge = secondaryMeta.status
+        val statusAccent = com.nuvio.tv.ui.util.tvStatusAccentArgb(preview.statusText, preview.isSeries)
+            ?.let { Color(it) } ?: NuvioTheme.colors.TextPrimary
         val secondaryDetails = secondaryMeta.details
         val hasSecondaryBadge = ageRatingBadge != null || statusBadge != null
         val hasImdbRatingForLayout = !preview.imdbText.isNullOrBlank()
@@ -590,6 +592,7 @@ private fun HeroTitleContent(
                     if (reserveImdbInPrimaryWithHighlight) {
                         HeroImdbMeta(
                             imdbText = preview.imdbText.orEmpty(),
+                            ratingIsTmdb = preview.ratingIsTmdb,
                             textStyle = labelMedium,
                             textColor = NuvioTheme.colors.TextSecondary,
                             logoSize = NuvioTheme.spacing.xl * metaScale,
@@ -630,7 +633,8 @@ private fun HeroTitleContent(
                         leftText = ageRatingBadge,
                         rightText = statusBadge,
                         textStyle = labelMedium,
-                        contentColor = NuvioTheme.colors.TextPrimary
+                        contentColor = NuvioTheme.colors.TextPrimary,
+                        statusColor = statusAccent
                     )
                 } else {
                     ageRatingBadge?.let { badge ->
@@ -644,7 +648,7 @@ private fun HeroTitleContent(
                         HeroMetaBadge(
                             text = badge,
                             textStyle = labelMedium,
-                            contentColor = NuvioTheme.colors.TextPrimary
+                            contentColor = statusAccent
                         )
                     }
                 }
@@ -657,6 +661,7 @@ private fun HeroTitleContent(
                 if (reserveImdbInSecondary) {
                     HeroImdbMeta(
                         imdbText = preview.imdbText.orEmpty(),
+                            ratingIsTmdb = preview.ratingIsTmdb,
                         textStyle = labelMedium,
                         textColor = NuvioTheme.colors.TextSecondary,
                         logoSize = NuvioTheme.spacing.xl * metaScale,
@@ -716,6 +721,7 @@ private fun HeroTitleContent(
 @Composable
 private fun HeroImdbMeta(
     imdbText: String,
+    ratingIsTmdb: Boolean,
     textStyle: androidx.compose.ui.text.TextStyle,
     textColor: Color,
     logoSize: androidx.compose.ui.unit.Dp,
@@ -729,7 +735,8 @@ private fun HeroImdbMeta(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing)
     ) {
-        ImdbRatingSourceLabel(
+        com.nuvio.tv.ui.components.HeroRatingSourceLabel(
+            isTmdb = ratingIsTmdb,
             logoModifier = Modifier.size(logoSize),
             textStyle = textStyle,
             textColor = textColor
@@ -737,7 +744,7 @@ private fun HeroImdbMeta(
         Text(
             text = imdbText,
             style = textStyle,
-            color = textColor,
+            color = com.nuvio.tv.ui.util.heroVoteAccentArgb(imdbText)?.let { Color(it) } ?: textColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -749,7 +756,8 @@ private fun HeroCombinedMetaBadge(
     leftText: String,
     rightText: String,
     textStyle: androidx.compose.ui.text.TextStyle,
-    contentColor: Color
+    contentColor: Color,
+    statusColor: Color = contentColor
 ) {
     val dividerColor = contentColor.copy(alpha = 0.55f)
     Row(
@@ -780,7 +788,7 @@ private fun HeroCombinedMetaBadge(
         Text(
             text = rightText,
             style = semiBoldStyle,
-            color = contentColor,
+            color = statusColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

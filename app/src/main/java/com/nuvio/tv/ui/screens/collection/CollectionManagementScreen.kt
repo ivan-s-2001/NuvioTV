@@ -72,6 +72,7 @@ import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import com.nuvio.tv.data.local.ValidationResult
 import com.nuvio.tv.domain.model.Collection
+import com.nuvio.tv.domain.model.LampaCatalogPack
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.components.TvReorderList
@@ -135,8 +136,8 @@ fun CollectionManagementScreen(
         else -> null
     }
 
-    LaunchedEffect(uiState.isLoading, uiState.showImportDialog, collectionToDelete, pendingFocusTarget, uiState.collections.size) {
-        if (uiState.isLoading || uiState.showImportDialog || collectionToDelete != null) return@LaunchedEffect
+    LaunchedEffect(uiState.isLoading, uiState.showImportDialog, collectionToDelete, pendingFocusTarget, uiState.collections.size, uiState.isInstallingCatalogPack) {
+        if (uiState.isLoading || uiState.isInstallingCatalogPack || uiState.showImportDialog || collectionToDelete != null) return@LaunchedEffect
         val target = pendingFocusTarget ?: if (!hasAppliedInitialFocus) {
             lastFocusedTarget ?: "new"
         } else {
@@ -226,7 +227,7 @@ fun CollectionManagementScreen(
                 style = MaterialTheme.typography.headlineMedium.copy(textDirection = TextDirection.Content),
                 color = NuvioTheme.colors.TextPrimary,
             )
-            val headerActionsEnabled = uiState.movingCollectionKey == null
+            val headerActionsEnabled = uiState.movingCollectionKey == null && !uiState.isInstallingCatalogPack
             Row(
                 horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
                 modifier = Modifier.focusEntryTarget(newButtonFocusRequester)
@@ -281,6 +282,24 @@ fun CollectionManagementScreen(
                     enabled = headerActionsEnabled
                 ) {
                     Text(stringResource(R.string.collections_import))
+                }
+                val packInstalled = LampaCatalogPack.isCurrent(uiState.collections)
+                if (!packInstalled) {
+                    NuvioButton(
+                        onClick = {
+                            lastFocusedTarget = "new"
+                            pendingFocusTarget = "new"
+                            viewModel.installLampaCatalogPack()
+                        },
+                        enabled = headerActionsEnabled
+                    ) {
+                        Text(stringResource(when {
+                            uiState.isInstallingCatalogPack -> R.string.lampa_catalog_pack_adding
+                            uiState.catalogPackFailed -> R.string.lampa_catalog_pack_retry
+                            uiState.collections.any { it.id == LampaCatalogPack.ID } -> R.string.lampa_catalog_pack_update
+                            else -> R.string.lampa_catalog_pack_add
+                        }))
+                    }
                 }
                 val firstCollectionEditRequester = uiState.collections.firstOrNull()?.id?.let { firstId ->
                     itemFocusRequesters.getOrPut(firstId) { FocusRequester() }

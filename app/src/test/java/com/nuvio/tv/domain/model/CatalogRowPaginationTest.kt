@@ -33,6 +33,20 @@ class CatalogRowPaginationTest {
         assertTrue(merged.hasMore)
     }
 
+    @Test
+    fun `native empty filtered pages preserve fixed offsets and can advance`() {
+        val current = row(listOf("a"), 20, 20).copy(addonBaseUrl = NativeLampaHomeCatalogs.BASE)
+        val empty = current.copy(items = emptyList(), currentPage = 4, nextSkip = 100)
+        val merged = current.mergeCatalogPage(empty)
+        assertEquals(100, merged.nextSkip)
+        assertEquals(4, merged.currentPage)
+        assertEquals(listOf("a"), merged.items.map { it.id })
+        assertTrue(merged.hasMore)
+        val duplicate = empty.copy(items = current.items, nextSkip = 120, currentPage = 5)
+        assertEquals(120, merged.mergeCatalogPage(duplicate).nextSkip)
+        org.junit.Assert.assertFalse(merged.mergeCatalogPage(empty.copy(nextSkip = 101)).hasMore)
+    }
+
     private fun row(
         ids: List<String>,
         skipStep: Int,

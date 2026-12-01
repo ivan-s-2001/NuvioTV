@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lampa_catalog_pack_add">Расширенный каталог</string>
+    <string name="lampa_catalog_pack_added">Каталог добавлен</string>
+    <string name="lampa_catalog_pack_adding">Добавление…</string>
+    <string name="lampa_catalog_pack_retry">Повторить импорт</string>
+    <string name="lampa_catalog_pack_update">Обновить каталог</string>
+    <string name="lampa_catalog_pack_fixed">Готовая подборка: фильтрация и сортировка определяются источником.</string>
+    <string name="lampa_catalog_pack_convert">Преобразовать в обычный каталог</string>
+    <string name="lampa_home_released_title">Только вышедшие для домашнего просмотра</string>
+    <string name="lampa_home_released_subtitle">Коллекции TMDB: скрывать будущие сериалы и недавние фильмы без домашнего релиза. Не проверяет наличие источника воспроизведения.</string>
+    <string name="lampa_actor_directory_context">Откройте подборку актёров отдельной папкой коллекции.</string>
+    <string name="lampa_actor_directory_empty">Подходящие фильмографии не найдены.</string>
+    <string name="lampa_tmdb_key_missing">Не задан API-ключ TMDB. Укажите TMDB_API_KEY в local.properties и пересоберите APK.</string>
+    <string name="lampa_tmdb_load_failed">Не удалось загрузить встроенные каталоги TMDB: %1$s</string>
+    <string name="lampa_filter_language">Язык оригинала</string>
+    <string name="lampa_filter_year">Год</string>
+    <string name="lampa_filter_rating">Рейтинг</string>
+    <string name="lampa_filter_country">Страна производства</string>
+    <string name="lampa_filter_reset">Сбросить фильтры</string>
+    <string name="lampa_filter_next_page">Следующая страница</string>
+    <string name="lampa_kind_movies">Фильмы</string>
+    <string name="lampa_kind_series">Сериалы</string>
+    <string name="lampa_kind_animated_movies">Мультфильмы</string>
+    <string name="lampa_kind_animated_series">Мультсериалы</string>
+    <string name="lampa_kind_anime">Аниме</string>
+    <string name="lampa_filter_platform">Платформа</string>
+    <string name="lampa_filter_retry">Повторить</string>
+    <string name="lampa_filter_sort">Сортировка</string>
+    <string name="lampa_sort_popular">Популярность</string>
+    <string name="lampa_sort_newest">Новинки</string>
+    <string name="lampa_sort_rating">Рейтинг</string>
+    <string name="lampa_sort_votes">Число оценок</string>
+    <string name="lampa_filter_selected">Выбрано: %1$d</string>
+</resources>

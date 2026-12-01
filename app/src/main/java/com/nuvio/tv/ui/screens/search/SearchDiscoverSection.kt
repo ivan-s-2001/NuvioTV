@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.search
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.screens.home.HeroBackdropState
 
@@ -21,6 +23,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import com.nuvio.tv.domain.model.NativeDiscoverFilters
+import com.nuvio.tv.domain.model.NativeDiscoverKind
+import com.nuvio.tv.domain.model.NativeDiscoverOptions
+import com.nuvio.tv.domain.model.NativeLampaHomeCatalogs
+import com.nuvio.tv.domain.model.TmdbCollectionMediaType
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -105,30 +114,37 @@ internal fun DiscoverSection(
     onSelectType: (String) -> Unit,
     onSelectCatalog: (String) -> Unit,
     onSelectGenre: (String?) -> Unit,
+    onSetNativeFilters: (NativeDiscoverFilters) -> Unit = {},
     onLoadMore: () -> Unit,
+    onRetryDiscover: () -> Unit = onLoadMore,
     onItemLongPress: (MetaPreview, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val selectedCatalog = uiState.discoverCatalogs.firstOrNull { it.key == uiState.selectedDiscoverCatalogKey }
-    val filteredCatalogs = uiState.discoverCatalogs.filter { it.type == uiState.selectedDiscoverType }
-    val genres = selectedCatalog?.genres.orEmpty()
+    val native = uiState.nativeDiscoverFilters
+    val kind = uiState.nativeDiscoverKind
+    val nativeAdvanced = selectedCatalog != null
+    val nativeGenres = NativeLampaHomeCatalogs.genreOptions(kind.media).filterKeys { it != "16" }
     var expandedPicker by remember { mutableStateOf<String?>(null) }
     val filterFocusRequester = remember { FocusRequester() }
     var gridHasFocus by remember { mutableStateOf(false) }
+    val gridReturnRequester = remember { FocusRequester() }
 
     androidx.activity.compose.BackHandler(enabled = gridHasFocus) {
         try { filterFocusRequester.requestFocus() } catch (_: Exception) {}
     }
 
-    val localContext = LocalContext.current
-    fun localizedTypeLabel(type: String): String = localizedContentType(localContext, type)
-
-    val availableTypes = remember(uiState.discoverCatalogs) {
-        uiState.discoverCatalogs.map { it.type }.distinct()
+    val typeOptions = NativeDiscoverKind.entries.map { item ->
+        val label = when (item) {
+            NativeDiscoverKind.MOVIES -> R.string.lampa_kind_movies
+            NativeDiscoverKind.SERIES -> R.string.lampa_kind_series
+            NativeDiscoverKind.ANIMATED_MOVIES -> R.string.lampa_kind_animated_movies
+            NativeDiscoverKind.ANIMATED_SERIES -> R.string.lampa_kind_animated_series
+            NativeDiscoverKind.ANIME -> R.string.lampa_kind_anime
+        }
+        DiscoverOption(stringResource(label), item.name)
     }
-    val selectedTypeLabel = localizedTypeLabel(uiState.selectedDiscoverType)
-    val selectedCatalogLabel = selectedCatalog?.catalogName ?: stringResource(R.string.discover_select_catalog)
-    val selectedGenreLabel = uiState.selectedDiscoverGenre?.let { localizedGenreLabel(it) } ?: stringResource(R.string.discover_genre_default)
+    val selectedTypeLabel = typeOptions.first { it.value == kind.name }.label
 
     Column(
         modifier = modifier
@@ -142,21 +158,31 @@ internal fun DiscoverSection(
             color = if (showBuiltInHeader) NuvioTheme.colors.TextPrimary else Color.Transparent
         )
 
+        var lastPreviewIndex by remember(uiState.selectedDiscoverCatalogKey) { mutableStateOf(0) }
+        val previewIndex = focusedItemIndex.takeIf { it in uiState.discoverResults.indices }
+        androidx.compose.runtime.LaunchedEffect(previewIndex) {
+            if (previewIndex != null) lastPreviewIndex = previewIndex
+        }
+        (uiState.discoverResults.getOrNull(previewIndex ?: lastPreviewIndex)
+            ?: uiState.discoverResults.firstOrNull())?.let { item ->
+            com.nuvio.tv.ui.screens.home.GridHero(item)
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
         ) {
             DiscoverDropdownPicker(
                 modifier = Modifier.weight(1f)
-                    .focusRequester(filterFocusRequester),
+                    .focusRequester(filterFocusRequester)
+                    .focusProperties {
+                        if (uiState.discoverResults.isNotEmpty()) down = gridReturnRequester
+                    },
                 title = stringResource(R.string.discover_filter_type),
                 value = selectedTypeLabel,
-                selectedValue = uiState.selectedDiscoverType,
+                selectedValue = kind.name,
                 expanded = expandedPicker == "type",
-                options = availableTypes.map { type ->
-                    val label = localizedTypeLabel(type)
-                    DiscoverOption(label, type)
-                },
+                options = typeOptions,
                 onExpandedChange = { shouldExpand ->
                     expandedPicker = if (shouldExpand) "type" else null
                 },
@@ -166,62 +192,34 @@ internal fun DiscoverSection(
                 },
                 blockFocus = blockFilterFocus
             )
-
-            DiscoverDropdownPicker(
-                modifier = Modifier.weight(1f),
-                title = stringResource(R.string.discover_filter_catalog),
-                value = selectedCatalogLabel,
-                selectedValue = uiState.selectedDiscoverCatalogKey,
-                expanded = expandedPicker == "catalog",
-                options = filteredCatalogs.map { DiscoverOption(it.catalogName, it.key) },
-                onExpandedChange = { shouldExpand ->
-                    expandedPicker = if (shouldExpand) "catalog" else null
-                },
-                onSelect = { option ->
-                    onSelectCatalog(option.value)
-                    expandedPicker = null
-                },
-                blockFocus = blockFilterFocus
+            val sortOptions = listOf(
+                DiscoverOption(stringResource(R.string.lampa_sort_popular), "popular"),
+                DiscoverOption(stringResource(R.string.lampa_sort_newest), "newest"),
+                DiscoverOption(stringResource(R.string.lampa_sort_rating), "rating"),
+                DiscoverOption(stringResource(R.string.lampa_sort_votes), "votes")
             )
+            DiscoverDropdownPicker(Modifier.weight(1f), stringResource(R.string.lampa_filter_sort),
+                sortOptions.first { it.value == (native.sort ?: "popular") }.label, native.sort ?: "popular",
+                expandedPicker == "native_sort", sortOptions,
+                { expandedPicker = if (it) "native_sort" else null },
+                { onSetNativeFilters(native.copy(sort = it.value.takeUnless { value -> value == "popular" })); expandedPicker = null }, blockFilterFocus)
+        }
 
-            DiscoverDropdownPicker(
-                modifier = Modifier.weight(1f),
-                title = stringResource(R.string.discover_filter_genre),
-                value = selectedGenreLabel,
-                selectedValue = uiState.selectedDiscoverGenre ?: "__default__",
-                expanded = expandedPicker == "genre",
-                options = buildList {
-                    add(DiscoverOption(stringResource(R.string.discover_genre_default), "__default__"))
-                    addAll(genres.map { DiscoverOption(localizedGenreLabel(it), it) })
-                },
-                onExpandedChange = { shouldExpand ->
-                    expandedPicker = if (shouldExpand) "genre" else null
-                },
-                onSelect = { option ->
-                    onSelectGenre(option.value.takeUnless { it == "__default__" })
-                    expandedPicker = null
-                },
+        if (nativeAdvanced) {
+            NativeDiscoverFilterControls(
+                filters = native, genres = nativeGenres, kind = kind, expandedPicker = expandedPicker,
+                onExpanded = { expandedPicker = it }, onChange = onSetNativeFilters,
                 blockFocus = blockFilterFocus
             )
         }
 
-        selectedCatalog?.let { catalog ->
-            val metadataSegments = buildList {
-                add(catalog.addonName)
-                if (uiState.catalogTypeSuffixEnabled) {
-                    localizedTypeLabel(catalog.type)
-                        .takeIf { it.isNotEmpty() }
-                        ?.let(::add)
-                }
-                uiState.selectedDiscoverGenre?.let { add(localizedGenreLabel(it)) }
+        if (uiState.discoverError != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
+                Text(uiState.discoverError, modifier = Modifier.weight(1f),
+                    color = NuvioTheme.colors.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                NativeFilterChip(stringResource(R.string.lampa_filter_retry), onRetryDiscover, blockFilterFocus)
             }
-            Text(
-                text = metadataSegments.joinToString(" • "),
-                style = MaterialTheme.typography.bodySmall,
-                color = NuvioTheme.colors.TextSecondary
-            )
         }
-
         when {
             uiState.discoverLoading && uiState.discoverResults.isEmpty() -> {
                 Box(
@@ -262,7 +260,8 @@ internal fun DiscoverSection(
                     onItemLongPress = { item ->
                         onItemLongPress(item, selectedCatalog?.addonBaseUrl ?: "")
                     },
-                    filterKey = "${uiState.selectedDiscoverType}|${uiState.selectedDiscoverCatalogKey}|${uiState.selectedDiscoverGenre}"
+                    gridReturnRequester = gridReturnRequester,
+                    filterKey = "${kind.name}|${native.toArgs()}"
                 )
                 }
             }
@@ -275,14 +274,112 @@ internal fun DiscoverSection(
                 )
             }
 
-            uiState.discoverInitialized && !uiState.discoverLoading && selectedCatalog != null -> {
-                EmptyScreenState(
+            uiState.discoverInitialized && !uiState.discoverLoading && selectedCatalog != null && uiState.discoverError == null -> {
+                if (uiState.discoverHasMore && !uiState.discoverLoadingMore) {
+                    NativeFilterChip(stringResource(R.string.lampa_filter_next_page), onLoadMore)
+                } else if (uiState.discoverLoadingMore) LoadingIndicator()
+                else EmptyScreenState(
                     title = stringResource(R.string.discover_empty_no_content_title),
                     subtitle = stringResource(R.string.discover_empty_no_content_subtitle),
                     icon = Icons.Default.Search
                 )
             }
         }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun NativeDiscoverFilterControls(
+    filters: NativeDiscoverFilters,
+    genres: Map<String, String>,
+    kind: NativeDiscoverKind,
+    expandedPicker: String?,
+    onExpanded: (String?) -> Unit,
+    onChange: (NativeDiscoverFilters) -> Unit,
+    blockFocus: Boolean
+) {
+    val any = stringResource(R.string.discover_genre_default)
+    val countries = remember {
+        val common = listOf("RU", "US", "GB", "FR", "DE", "IT", "KR", "JP", "CN", "IN", "TR", "ES")
+        NativeDiscoverOptions.countries.map { it to NativeDiscoverOptions.countryLabel(it) }
+            .sortedWith(compareBy<Pair<String, String>> { common.indexOf(it.first).let { i -> if (i < 0) Int.MAX_VALUE else i } }.thenBy { it.second })
+    }
+    val years = remember { NativeDiscoverOptions.years() }
+    fun toggle(set: Set<String>, value: String): Set<String> = if (value in set) set - value else set + value
+    fun yearLabel(value: String) = value.replace(":", "–")
+    fun ratingLabel(value: String) = if ("-" in value) value.replace("-", "–") else "$value+"
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+        DiscoverDropdownPicker(Modifier.weight(1f), stringResource(R.string.discover_filter_genre),
+            if (filters.genres.isEmpty()) any else stringResource(R.string.lampa_filter_selected, filters.genres.size), null,
+            expandedPicker == "native_genres", genres.map { (id, name) ->
+                DiscoverOption((if (id in filters.genres) "✓  " else "") + name, id)
+            }, { onExpanded(if (it) "native_genres" else null) },
+            { onChange(filters.copy(genres = toggle(filters.genres, it.value))) }, blockFocus)
+        if (kind != NativeDiscoverKind.ANIME) DiscoverDropdownPicker(Modifier.weight(1f), stringResource(R.string.lampa_filter_language),
+            if (filters.languages.isEmpty()) any else stringResource(R.string.lampa_filter_selected, filters.languages.size), null,
+            expandedPicker == "native_languages", NativeDiscoverOptions.languages.map { (id, name) ->
+                DiscoverOption((if (id in filters.languages) "✓  " else "") + name, id)
+            }, { onExpanded(if (it) "native_languages" else null) },
+            { onChange(filters.copy(languages = toggle(filters.languages, it.value))) }, blockFocus)
+        DiscoverDropdownPicker(Modifier.weight(1f), stringResource(R.string.lampa_filter_year),
+            filters.year?.let(::yearLabel) ?: any, filters.year ?: "__any__",
+            expandedPicker == "native_year", listOf(DiscoverOption(any, "__any__")) +
+                years.map { DiscoverOption(yearLabel(it), it) },
+            { onExpanded(if (it) "native_year" else null) },
+            { onChange(filters.copy(year = it.value.takeUnless { v -> v == "__any__" })); onExpanded(null) }, blockFocus)
+        DiscoverDropdownPicker(Modifier.weight(1f), stringResource(R.string.lampa_filter_rating),
+            filters.rating?.let(::ratingLabel) ?: any, filters.rating ?: "__any__",
+            expandedPicker == "native_rating", listOf(DiscoverOption(any, "__any__")) +
+                NativeDiscoverOptions.ratings.map { DiscoverOption(ratingLabel(it), it) },
+            { onExpanded(if (it) "native_rating" else null) },
+            { onChange(filters.copy(rating = it.value.takeUnless { v -> v == "__any__" })); onExpanded(null) }, blockFocus)
+        DiscoverDropdownPicker(Modifier.weight(1f), stringResource(R.string.lampa_filter_country),
+            filters.country?.let(NativeDiscoverOptions::countryLabel) ?: any, filters.country ?: "__any__",
+            expandedPicker == "native_country", listOf(DiscoverOption(any, "__any__")) +
+                countries.map { DiscoverOption(it.second, it.first) },
+            { onExpanded(if (it) "native_country" else null) },
+            { onChange(filters.copy(country = it.value.takeUnless { v -> v == "__any__" })); onExpanded(null) }, blockFocus)
+        if (kind.media == TmdbCollectionMediaType.TV) {
+            val networks = NativeLampaHomeCatalogs.networkOptions()
+            DiscoverDropdownPicker(Modifier.weight(1f), stringResource(R.string.lampa_filter_platform),
+                networks[filters.network] ?: any, filters.network ?: "__any__",
+                expandedPicker == "native_network", listOf(DiscoverOption(any, "__any__")) +
+                    networks.map { (id, name) -> DiscoverOption(name, id) },
+                { onExpanded(if (it) "native_network" else null) },
+                { onChange(filters.copy(network = it.value.takeUnless { v -> v == "__any__" })); onExpanded(null) }, blockFocus)
+        }
+    }
+    if (!filters.isEmpty) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+            item("reset") { NativeFilterChip(stringResource(R.string.lampa_filter_reset), { onChange(NativeDiscoverFilters()) }, blockFocus) }
+            items(filters.genres.sorted(), key = { "genre:$it" }) { id ->
+                NativeFilterChip("${genres[id] ?: id} ×", { onChange(filters.copy(genres = filters.genres - id)) }, blockFocus)
+            }
+            items(filters.languages.sorted(), key = { "lang:$it" }) { id ->
+                NativeFilterChip("${NativeDiscoverOptions.languages[id] ?: id} ×", { onChange(filters.copy(languages = filters.languages - id)) }, blockFocus)
+            }
+            filters.year?.let { value -> item("year") { NativeFilterChip("${yearLabel(value)} ×", { onChange(filters.copy(year = null)) }, blockFocus) } }
+            filters.rating?.let { value -> item("rating") { NativeFilterChip("${ratingLabel(value)} ×", { onChange(filters.copy(rating = null)) }, blockFocus) } }
+            filters.country?.let { value -> item("country") { NativeFilterChip("${NativeDiscoverOptions.countryLabel(value)} ×", { onChange(filters.copy(country = null)) }, blockFocus) } }
+            filters.network?.let { value -> item("network") { NativeFilterChip("${NativeLampaHomeCatalogs.networkOptions()[value] ?: value} ×", { onChange(filters.copy(network = null)) }, blockFocus) } }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun NativeFilterChip(label: String, onClick: () -> Unit, blockFocus: Boolean = false) {
+    Card(onClick = onClick,
+        modifier = if (blockFocus) Modifier.focusProperties { canFocus = false } else Modifier,
+        shape = CardDefaults.shape(shape = RoundedCornerShape(14.dp)),
+        colors = CardDefaults.colors(containerColor = NuvioTheme.colors.BackgroundCard,
+            focusedContainerColor = NuvioTheme.colors.FocusBackground),
+        border = CardDefaults.border(focusedBorder = Border(
+            border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = RoundedCornerShape(14.dp))),
+        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)) {
+        Text(label, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            color = NuvioTheme.colors.TextPrimary, style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -497,7 +594,8 @@ internal fun DiscoverGrid(
     onLoadMore: () -> Unit,
     onItemClick: (Int, MetaPreview) -> Unit,
     onItemLongPress: (MetaPreview) -> Unit = {},
-    filterKey: String = ""
+    filterKey: String = "",
+    gridReturnRequester: FocusRequester? = null
 ) {
     val restoreFocusRequester = remember { FocusRequester() }
     val gridState = rememberLazyGridState()
@@ -548,6 +646,10 @@ internal fun DiscoverGrid(
             }
             return@LaunchedEffect
         }
+        if (gridState.layoutInfo.visibleItemsInfo.none { it.index == effectiveFocusedItemIndex }) {
+            gridState.scrollToItem(effectiveFocusedItemIndex)
+        }
+        repeat(2) { withFrameNanos { } }
         try {
             restoreFocusRequester.requestFocus()
         } catch (_: Exception) {
@@ -598,12 +700,22 @@ internal fun DiscoverGrid(
     // and was causing focus to jump to a different column after long drags.
     var fastScrollStartColumn by remember { mutableStateOf<Int?>(null) }
 
+    val fadeColor = NuvioTheme.colors.Background
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Adaptive(
             minSize = if (globalLandscape) posterCardStyle.height else adaptiveStyle.width
         ),
         modifier = Modifier.fillMaxSize()
+            .drawWithContent {
+                drawContent()
+                val fadeHeight = 24.dp.toPx()
+                val focused = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == focusedItemIndex }
+                if (gridState.canScrollBackward && (focused == null || focused.offset.y >= fadeHeight)) {
+                    drawRect(brush = Brush.verticalGradient(listOf(fadeColor, fadeColor.copy(alpha = 0f)), endY = fadeHeight), size = androidx.compose.ui.geometry.Size(size.width, fadeHeight))
+                }
+            }
+            .then(if (gridReturnRequester != null) Modifier.focusRequester(gridReturnRequester) else Modifier)
             .focusRestorer { focusedItemRequester }
             .dpadVerticalFastScroll(
                 scrollableState = gridState,
@@ -657,7 +769,7 @@ internal fun DiscoverGrid(
     ) {
         itemsIndexed(
             items = items,
-            key = { index, item -> item.id.ifEmpty { "discover_$index" } },
+            key = { index, item -> if (item.id.isEmpty()) "discover_$index" else "${item.apiType}:${item.id}" },
             contentType = { _, _ -> "content_card" }
         ) { index, item ->
             val itemFocusReq = remember(index) { itemFocusRequesters.getOrPut(index) { FocusRequester() } }

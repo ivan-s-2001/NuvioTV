@@ -8,6 +8,7 @@ import com.nuvio.tv.core.sync.CollectionSyncService
 import com.nuvio.tv.data.local.CollectionsDataStore
 import com.nuvio.tv.data.local.ValidationResult
 import com.nuvio.tv.domain.model.Collection
+import com.nuvio.tv.domain.model.LampaCatalogPack
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -38,7 +39,9 @@ data class CollectionManagementUiState(
     val validatedJson: String? = null,
     val isLoadingImport: Boolean = false,
     val error: String? = null,
-    val movingCollectionKey: String? = null
+    val movingCollectionKey: String? = null,
+    val isInstallingCatalogPack: Boolean = false,
+    val catalogPackFailed: Boolean = false
 )
 
 @HiltViewModel
@@ -63,6 +66,27 @@ class CollectionManagementViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(collections = resolved, isLoading = false)
                 }
+            }
+        }
+    }
+
+    fun installLampaCatalogPack() {
+        val state = _uiState.value
+        if (state.isLoading || state.isInstallingCatalogPack || state.movingCollectionKey != null ||
+            LampaCatalogPack.isCurrent(state.collections)
+        ) return
+        _uiState.update { it.copy(isInstallingCatalogPack = true, catalogPackFailed = false) }
+        viewModelScope.launch {
+            try {
+                if (collectionsDataStore.addCollectionIfAbsent(LampaCatalogPack.create(), LampaCatalogPack.UPDATE_FOLDER_IDS)) {
+                    collectionSyncService.triggerPush()
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                _uiState.update { it.copy(catalogPackFailed = true) }
+            } finally {
+                _uiState.update { it.copy(isInstallingCatalogPack = false) }
             }
         }
     }

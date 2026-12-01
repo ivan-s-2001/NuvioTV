@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lampa_catalog_pack_add">Expanded catalogs</string>
+    <string name="lampa_catalog_pack_added">Catalogs added</string>
+    <string name="lampa_catalog_pack_adding">Adding catalogs…</string>
+    <string name="lampa_catalog_pack_retry">Retry catalog import</string>
+    <string name="lampa_catalog_pack_update">Update catalogs</string>
+    <string name="lampa_catalog_pack_fixed">Built-in feed: filters and sort are defined by the endpoint.</string>
+    <string name="lampa_catalog_pack_convert">Convert to custom Discover</string>
+    <string name="lampa_home_released_title">Home-released titles only</string>
+    <string name="lampa_home_released_subtitle">TMDB collections: hide upcoming series and recent movies without a known home release. Does not verify streaming availability.</string>
+    <string name="lampa_actor_directory_context">Open the actor recipe as a separate collection folder.</string>
+    <string name="lampa_actor_directory_empty">No matching filmographies found.</string>
+    <string name="lampa_tmdb_key_missing">TMDB API key is missing. Set TMDB_API_KEY in local.properties and rebuild the APK.</string>
+    <string name="lampa_tmdb_load_failed">Could not load built-in TMDB catalogs: %1$s</string>
+    <string name="lampa_filter_language">Language</string>
+    <string name="lampa_filter_year">Year</string>
+    <string name="lampa_filter_rating">Rating</string>
+    <string name="lampa_filter_country">Country</string>
+    <string name="lampa_filter_reset">Clear filters</string>
+    <string name="lampa_filter_next_page">Load next page</string>
+    <string name="lampa_kind_movies">Movies</string>
+    <string name="lampa_kind_series">Series</string>
+    <string name="lampa_kind_animated_movies">Animated films</string>
+    <string name="lampa_kind_animated_series">Animated series</string>
+    <string name="lampa_kind_anime">Anime</string>
+    <string name="lampa_filter_platform">Platform</string>
+    <string name="lampa_filter_retry">Retry</string>
+    <string name="lampa_filter_sort">Sort by</string>
+    <string name="lampa_sort_popular">Popularity</string>
+    <string name="lampa_sort_newest">Newest</string>
+    <string name="lampa_sort_rating">Rating</string>
+    <string name="lampa_sort_votes">Vote count</string>
+    <string name="lampa_filter_selected">Selected: %1$d</string>
+</resources>

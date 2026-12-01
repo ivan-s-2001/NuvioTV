@@ -622,6 +622,16 @@ fun ContentCard(
                     )
                 }
 
+                // Expanded cards already have their native metadata row; keep the artwork clean.
+                if (showImdbRatings && !isBackdropExpanded) {
+                    PosterRatingLabel(
+                        item = item,
+                        modifier = Modifier.align(Alignment.TopStart)
+                            .padding(NuvioTheme.spacing.sm)
+                            .zIndex(2f)
+                    )
+                }
+
                 if (isWatched) {
                     WatchedMarker(
                         modifier = Modifier

@@ -141,6 +141,13 @@ interface TmdbApi {
         @Query("language") language: String? = null
     ): Response<TmdbPersonResponse>
 
+    @GET("person/popular")
+    suspend fun getPopularPeople(
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String,
+        @Query("page") page: Int = 1
+    ): Response<TmdbPopularPeopleResponse>
+
     @GET("person/{person_id}/combined_credits")
     suspend fun getPersonCombinedCredits(
         @Path("person_id") personId: Int,
@@ -159,6 +166,27 @@ interface TmdbApi {
         @Path("network_id") networkId: Int,
         @Query("api_key") apiKey: String
     ): Response<TmdbNetworkDetailsResponse>
+
+    // feedPath is selected only by the typed catalog feed resolver.
+    @GET("{feed_path}")
+    suspend fun getCatalogFeed(
+        @Path(value = "feed_path", encoded = true) feedPath: String,
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String,
+        @Query("page") page: Int
+    ): Response<TmdbDiscoverResponse>
+
+    @GET("discover/movie")
+    suspend fun discoverHomeReleases(
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String,
+        @Query("page") page: Int,
+        @Query("release_date.gte") releaseDateGte: String,
+        @Query("release_date.lte") releaseDateLte: String,
+        @Query("with_release_type") releaseType: String = "4|5|6",
+        @Query("sort_by") sortBy: String = "popularity.desc",
+        @Query("include_adult") includeAdult: Boolean = false
+    ): Response<TmdbDiscoverResponse>
 
     @GET("discover/movie")
     suspend fun discoverMovies(
@@ -380,6 +408,8 @@ data class TmdbDetailsResponse(
     @Json(name = "backdrop_path") val backdropPath: String? = null,
     @Json(name = "poster_path") val posterPath: String? = null,
     @Json(name = "last_air_date") val lastAirDate: String? = null,
+    @Json(name = "number_of_seasons") val numberOfSeasons: Int? = null,
+    @Json(name = "number_of_episodes") val numberOfEpisodes: Int? = null,
     @Json(name = "status") val status: String? = null,
     @Json(name = "belongs_to_collection") val belongsToCollection: TmdbCollectionSummary? = null,
     @Json(name = "seasons") val seasons: List<TmdbSeasonSummary>? = null
@@ -502,7 +532,9 @@ data class TmdbMovieReleaseDateCountry(
 
 @JsonClass(generateAdapter = true)
 data class TmdbMovieReleaseDateItem(
-    @Json(name = "certification") val certification: String? = null
+    @Json(name = "certification") val certification: String? = null,
+    @Json(name = "type") val type: Int? = null,
+    @Json(name = "release_date") val releaseDate: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -652,7 +684,9 @@ data class TmdbDiscoverResult(
     @Json(name = "first_air_date") val firstAirDate: String? = null,
     @Json(name = "vote_average") val voteAverage: Double? = null,
     @Json(name = "vote_count") val voteCount: Int? = null,
-    @Json(name = "popularity") val popularity: Double? = null
+    @Json(name = "popularity") val popularity: Double? = null,
+    @Json(name = "genre_ids") val genreIds: List<Int>? = null,
+    @Json(name = "adult") val adult: Boolean? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -670,7 +704,9 @@ data class TmdbRecommendationResult(
     @Json(name = "release_date") val releaseDate: String? = null,
     @Json(name = "first_air_date") val firstAirDate: String? = null,
     @Json(name = "vote_average") val voteAverage: Double? = null,
-    @Json(name = "vote_count") val voteCount: Int? = null
+    @Json(name = "vote_count") val voteCount: Int? = null,
+    @Json(name = "adult") val adult: Boolean? = null,
+    @Json(name = "genre_ids") val genreIds: List<Int>? = null
 )
 
 // ── Person / Cast Detail DTOs ──
@@ -688,6 +724,22 @@ data class TmdbPersonResponse(
     @Json(name = "known_for_department") val knownForDepartment: String? = null,
     @Json(name = "also_known_as") val alsoKnownAs: List<String>? = null,
     @Json(name = "imdb_id") val imdbId: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbPopularPeopleResponse(
+    @Json(name = "results") val results: List<TmdbPopularPerson>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbPopularPerson(
+    @Json(name = "id") val id: Int,
+    @Json(name = "name") val name: String? = null,
+    @Json(name = "popularity") val popularity: Double? = null,
+    @Json(name = "known_for_department") val knownForDepartment: String? = null,
+    @Json(name = "known_for") val knownFor: List<TmdbDiscoverResult>? = null,
+    @Json(name = "profile_path") val profilePath: String? = null,
+    @Json(name = "adult") val adult: Boolean? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -712,7 +764,9 @@ data class TmdbPersonCreditCast(
     @Json(name = "vote_average") val voteAverage: Double? = null,
     @Json(name = "vote_count") val voteCount: Int? = null,
     @Json(name = "overview") val overview: String? = null,
-    @Json(name = "genre_ids") val genreIds: List<Int>? = null
+    @Json(name = "genre_ids") val genreIds: List<Int>? = null,
+    @Json(name = "adult") val adult: Boolean? = null,
+    @Json(name = "softcore") val softcore: Boolean? = null
 )
 
 @JsonClass(generateAdapter = true)

@@ -1088,7 +1088,7 @@ private fun GridCollectionFolderCard(
                     model = activeImageUrl,
                     contentDescription = folder.title,
                     modifier = Modifier.fillMaxSize().clip(cardShape),
-                    contentScale = ContentScale.FillBounds
+                    contentScale = if (folder.generatedCover) ContentScale.Crop else ContentScale.FillBounds
                 )
             } else if (!folder.coverEmoji.isNullOrBlank()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

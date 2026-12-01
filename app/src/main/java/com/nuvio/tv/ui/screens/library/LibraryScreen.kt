@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -401,6 +402,13 @@ fun LibraryScreen(
         }
 
         if (viewMode == LibraryViewMode.Saved) {
+            val heroEntry = uiState.visibleItems.firstOrNull { "${it.type}:${it.id}" == lastFocusedPosterKey }
+                ?: uiState.visibleItems.firstOrNull()
+            if (heroEntry != null) {
+                item(key = "library-hero", span = { GridItemSpan(maxLineSpan) }) {
+                    com.nuvio.tv.ui.screens.home.GridHero(heroEntry.toMetaPreview())
+                }
+            }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 LibrarySelectorsRow(
                     sourceMode = uiState.sourceMode,

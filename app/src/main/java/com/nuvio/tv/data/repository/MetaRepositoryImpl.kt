@@ -145,7 +145,7 @@ class MetaRepositoryImpl @Inject constructor(
             emitAll(serverMeta(ref))
             return@flow
         }
-        if (ServerCatalog.isServerAddon(addonBaseUrl)) {
+        if (ServerCatalog.isServerAddon(addonBaseUrl) || com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.isNative(addonBaseUrl)) {
             emitAll(getMetaFromAllAddons(type, id))
             return@flow
         }

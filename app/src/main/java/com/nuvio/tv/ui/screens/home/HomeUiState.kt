@@ -21,6 +21,7 @@ data class HomeUiState(
     val catalogRows: List<CatalogRow> = emptyList(),
     val continueWatchingItems: List<ContinueWatchingItem> = emptyList(),
     val upcomingItems: List<ContinueWatchingItem> = emptyList(),
+    val libraryUpcomingItems: List<ContinueWatchingItem.NextUp> = emptyList(),
     val isLoading: Boolean = true,
     val layoutPreferencesReady: Boolean = false,
     val error: String? = null,
@@ -114,7 +115,8 @@ val ContinueWatchingItem.shuffleFocusKey: String?
         is ContinueWatchingItem.NextUp -> "cw_shuffle_${info.contentId}"
     }
 
-fun ContinueWatchingClickAction.opensDetails(item: ContinueWatchingItem): Boolean = when (this) {
+fun ContinueWatchingClickAction.opensDetails(item: ContinueWatchingItem): Boolean =
+    (item is ContinueWatchingItem.NextUp && item.info.isLibrarySchedule) || when (this) {
     ContinueWatchingClickAction.STREAM -> false
     ContinueWatchingClickAction.DETAILS -> true
     ContinueWatchingClickAction.DETAILS_FOR_UPCOMING -> item is ContinueWatchingItem.NextUp && !item.info.hasAired
@@ -148,7 +150,10 @@ data class NextUpInfo(
     val seedSeason: Int? = null,
     val seedEpisode: Int? = null,
     val contentLanguage: String? = null,
-    val mdbListRatings: com.nuvio.tv.domain.model.MDBListRatings? = null
+    val mdbListRatings: com.nuvio.tv.domain.model.MDBListRatings? = null,
+    val isLibrarySchedule: Boolean = false,
+    val scheduleTmdbId: Int? = null,
+    val scheduleImdbId: String? = null
 )
 
 @Immutable

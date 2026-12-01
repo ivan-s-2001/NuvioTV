@@ -130,8 +130,11 @@ internal fun HomeViewModel.observeTmdbSettingsPipeline() {
 @OptIn(FlowPreview::class)
 internal fun HomeViewModel.observeInstalledAddonsPipeline() {
     viewModelScope.launch {
-        combine(addonRepository.getInstalledAddons(), serverCatalog.addons) { installed, servers ->
-            installed.enabledAddons() + servers
+        combine(addonRepository.getInstalledAddons(), serverCatalog.addons,
+            tmdbSettingsDataStore.settings) { installed, servers, settings ->
+            com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.appendTo(
+                installed.enabledAddons() + servers, settings
+            )
         }
             .distinctUntilChanged()
             .collectLatest { addons ->
@@ -162,11 +165,13 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
 
     activeCatalogLoadSignature = signature
     catalogsLoadInProgress = true
+    nativeCatalogLoadError = null
     // A full load leaves every catalog fresh, so the next return to Home has nothing to do.
     lastHomeCatalogRefreshAtMs = android.os.SystemClock.elapsedRealtime()
     catalogLoadGeneration += 1
     val generation = catalogLoadGeneration
     cancelInFlightCatalogLoads()
+    pruneInactiveNativeCatalogRows(addons)
 
     // On reload (not first load), keep existing UI data visible while new
     // catalogs load in the background to avoid a flash of empty content.
@@ -211,6 +216,20 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
         }
 
         rebuildCatalogOrder(addons)
+
+        // A fresh clone has no TMDB credentials unless explicitly configured.
+        // Report that failure rather than pretending there are no catalogs.
+        if (addons.all { com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.isNative(it.baseUrl) } &&
+            com.nuvio.tv.BuildConfig.TMDB_API_KEY.isBlank()) {
+            catalogsLoadInProgress = false
+            pendingCatalogLoads = 0
+            clearCatalogData()
+            val message = appContext.getString(R.string.lampa_tmdb_key_missing)
+            nativeCatalogLoadError = message
+            _uiState.update { it.copy(isLoading = false, error = message,
+                catalogRows = emptyList(), homeRows = emptyList(), heroItems = emptyList(), gridItems = emptyList()) }
+            return
+        }
 
         // Hero has its own catalog sources (heroCatalogKeys) configured
         // independently in Layout Settings.  When the user has explicitly
@@ -365,6 +384,8 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
                 }
             }
         }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
     } catch (e: Exception) {
         catalogsLoadInProgress = false
         _uiState.update { it.copy(isLoading = false, error = e.message) }
@@ -475,7 +496,7 @@ internal fun HomeViewModel.loadCatalogPipeline(
                         // eager catalogs have completed, or let the debounce
                         // in scheduleUpdateCatalogRows coalesce intermediate
                         // arrivals.  When pending == 0 we always flush.
-                        if (pendingCatalogLoads == 0) {
+                        if (pendingCatalogLoads == 0 || _uiState.value.homeLayout == HomeLayout.GRID) {
                             scheduleUpdateCatalogRows()
                         } else if (!hasRenderedFirstCatalog) {
                             // First content arriving — show it quickly so the
@@ -486,6 +507,11 @@ internal fun HomeViewModel.loadCatalogPipeline(
                         // pendingCatalogLoads==0 trigger the update.
                     }
                     is NetworkResult.Error -> {
+                        if (com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.isNative(addon.baseUrl)) {
+                            nativeCatalogLoadError = if (com.nuvio.tv.BuildConfig.TMDB_API_KEY.isBlank())
+                                appContext.getString(R.string.lampa_tmdb_key_missing)
+                            else appContext.getString(R.string.lampa_tmdb_load_failed, result.message)
+                        }
                         val errorKey = catalogKey(
                             addonId = addon.id,
                             type = catalog.apiType,
@@ -536,14 +562,14 @@ internal fun HomeViewModel.loadMoreCatalogItemsPipeline(catalogId: String, addon
         return
     }
 
+    val addon = addonsCache.find { it.id == addonId } ?: return
+    val generation = catalogLoadGeneration
     updateCatalogRow(key) { it.copy(isLoading = true) }
     _loadingCatalogs.update { it + key }
 
-    viewModelScope.launch {
-        val addon = addonsCache.find { it.id == addonId }
-        if (addon == null) {
-            return@launch
-        }
+    val loadJob = viewModelScope.launch {
+        try {
+            if (generation != catalogLoadGeneration) return@launch
 
         val nextSkip = currentRow.nextCatalogSkip()
         catalogRepository.getCatalog(
@@ -557,11 +583,11 @@ internal fun HomeViewModel.loadMoreCatalogItemsPipeline(catalogId: String, addon
             skipStep = currentRow.skipStep,
             supportsSkip = currentRow.supportsSkip
         ).collect { result ->
+            if (generation != catalogLoadGeneration) return@collect
             when (result) {
                 is NetworkResult.Success -> {
                     updateCatalogRow(key) { latestRow ->
-                        val mergedRow = latestRow.mergeCatalogPage(result.data)
-                        mergedRow
+                        latestRow.mergeCatalogPage(result.data)
                     }
                     _loadingCatalogs.update { it - key }
                     scheduleUpdateCatalogRows()
@@ -575,12 +601,23 @@ internal fun HomeViewModel.loadMoreCatalogItemsPipeline(catalogId: String, addon
                 NetworkResult.Loading -> { }
             }
         }
+        } finally {
+            if (generation == catalogLoadGeneration) {
+                _loadingCatalogs.update { it - key }
+                updateCatalogRow(key) { if (it.isLoading) it.copy(isLoading = false) else it }
+                scheduleUpdateCatalogRows()
+            }
+        }
     }
+    registerCatalogLoadJob(loadJob)
 }
 
 internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
     val (orderedKeys, catalogSnapshot) = snapshotCatalogState()
-    val collectionsSnapshot = collectionsCache.associateBy { "collection_${it.id}" }
+    val savedCollections = collectionsCache.toList()
+    val previousCollections = _uiState.value.homeRows.filterIsInstance<HomeRow.CollectionRow>()
+        .associate { it.collection.id to it.collection }
+    val homeReleaseOnly = currentTmdbSettings.onlyHomeReleasedCatalogs
     val heroCatalogKeys = currentHeroCatalogKeys
     val currentLayout = _uiState.value.homeLayout
     val currentGridItems = _uiState.value.gridItems
@@ -630,25 +667,15 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
             )
         }
         fun slotShuffled(rows: List<CatalogRow>, filter: (MetaPreview) -> Boolean, currentOrder: List<String>): List<MetaPreview> {
-            val totalCatalogs = rows.size.coerceAtLeast(1)
-            val baseSlot = 7 / totalCatalogs
-            val remainder = 7 % totalCatalogs
-            val seen = mutableSetOf<String>()
-            val result = mutableListOf<MetaPreview>()
-            rows.forEachIndexed { index, row ->
-                val slot = baseSlot + if (index < remainder) 1 else 0
-                val existing = currentOrder.filter { id -> row.items.any { it.id == id } }
-                val byId = row.items.filter(filter).associateBy { it.id }
-                val ordered = existing.mapNotNull { byId[it] }
-                val new = stableHeroCandidates(
-                    row = row,
-                    candidates = byId.values.filter { it.id !in existing }
-                )
-                // Filter out duplicates but keep taking until slot is filled
-                val unique = (ordered + new).filter { seen.add(it.id) }
-                result += unique.take(slot)
+            val candidates = rows.map { row ->
+                val byIdentity = row.items.filter(filter).associateBy(::heroSlotIdentity)
+                val existing = currentOrder.mapNotNull { byIdentity[it] }
+                val existingIds = existing.map(::heroSlotIdentity).toSet()
+                val remaining = stableHeroCandidates(row,
+                    byIdentity.values.filter { heroSlotIdentity(it) !in existingIds })
+                existing + remaining
             }
-            return result
+            return allocateHeroSlots(candidates)
         }
 
         val currentHeroOrder = heroItemOrder
@@ -722,9 +749,14 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
         if (rows == fullRowsFiltered) rows else fullRowsFiltered
     }
 
-    heroItemOrder = baseHeroItems.map { it.id }
+    heroItemOrder = baseHeroItems.map(::heroSlotIdentity)
 
     val (computedHomeRows, nextGridItems) = withContext(Dispatchers.Default) {
+        val presentedCollections = savedCollections.map { collection ->
+            com.nuvio.tv.domain.model.NativeCollectionArtwork.apply(collection, fullRowsFiltered,
+                homeReleaseOnly, previousCollections[collection.id])
+        }
+        val collectionsSnapshot = presentedCollections.associateBy { "collection_${it.id}" }
         val computedHomeRows = buildList {
             val displayRowsByKey = displayRows.associateBy { it.legacyKey() }
             // Build a lookup of placeholder descriptors by key for lazy catalogs
@@ -732,7 +764,7 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
                 placeholderDescriptors.associateBy { it.catalogKey }
             }
             val addedCollectionIds = mutableSetOf<String>()
-            collectionsCache.forEach { collection ->
+            presentedCollections.forEach { collection ->
                 val key = "collection_${collection.id}"
             if (collection.pinToTop && key !in disabledHomeCatalogKeys && addedCollectionIds.add(collection.id)) {
                 add(HomeRow.CollectionRow(collection))
@@ -885,7 +917,9 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
 
     // Clear any stale error when content is now available (e.g., hero
     // catalogs loaded after the initial startup race set an error).
-    val hasContent = computedHomeRows.isNotEmpty() || baseHeroItems.isNotEmpty() || displayRows.isNotEmpty()
+    val hasContent = computedHomeRows.any { it is HomeRow.CollectionRow } ||
+        baseHeroItems.isNotEmpty() || displayRows.any { it.items.isNotEmpty() }
+    val initialLoadPending = !hasContent && pendingCatalogLoads > 0 && catalogsLoadInProgress
 
     _uiState.update { state ->
         state.copy(
@@ -893,8 +927,11 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
             heroItems = if (state.heroItems == baseHeroItems) state.heroItems else baseHeroItems,
             gridItems = if (state.gridItems == nextGridItems) state.gridItems else nextGridItems,
             homeRows = if (state.homeRows == computedHomeRows) state.homeRows else computedHomeRows,
-            isLoading = false,
-            error = if (hasContent) null else state.error
+            isLoading = initialLoadPending,
+            error = when {
+                hasContent || initialLoadPending -> null
+                else -> nativeCatalogLoadError ?: state.error
+            }
         )
     }
 
@@ -1132,9 +1169,18 @@ internal fun HomeViewModel.mergeRefreshedCatalogRow(
     forceReplace: Boolean = false
 ): Boolean {
     val current = readCatalogRow(key) ?: return false
+    if (fresh.catalogId == com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.RECOMMENDATIONS_ID &&
+        com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.isNative(fresh.addonBaseUrl)) return false
     if (current.items.isEmpty()) return false
-    if (fresh.items.isEmpty()) return true
     if (forceReplace) return false
+    if (com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.isNative(fresh.addonBaseUrl)) {
+        // TMDB advances in fixed pages, not individual shifted item offsets.
+        val rowHasFocus = liveFocusedRowKey == fresh.stableKey()
+        if (rowHasFocus && !requestedByUser) return true
+        return fresh.items.isNotEmpty() && fresh.items.map { it.apiType to it.id } ==
+            current.items.take(fresh.items.size).map { it.apiType to it.id }
+    }
+    if (fresh.items.isEmpty()) return true
 
     val identity = { item: com.nuvio.tv.domain.model.MetaPreview -> item.apiType + ":" + item.id }
     val currentIds = current.items.map(identity)

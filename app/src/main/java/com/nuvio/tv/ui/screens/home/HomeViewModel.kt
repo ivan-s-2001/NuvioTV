@@ -246,6 +246,7 @@ class HomeViewModel @Inject constructor(
     internal var activeCatalogLoadSignature: String? = null
     internal var catalogLoadGeneration: Long = 0L
     internal var catalogsLoadInProgress: Boolean = false
+    internal var nativeCatalogLoadError: String? = null
     internal data class TruncatedRowCacheEntry(
         val sourceRow: CatalogRow,
         val truncatedRow: CatalogRow
@@ -394,6 +395,7 @@ class HomeViewModel @Inject constructor(
             loadDisabledHomeCatalogPreference()
             loadCustomCatalogTitles()
             observeLibraryState()
+            observeLibraryTimetable()
             observeTmdbSettings()
             observeMdbListSettings()
             observeBlurUnwatchedEpisodes()
@@ -430,8 +432,16 @@ class HomeViewModel @Inject constructor(
                     cwLastBadgeEpisodeKeys = emptySet()
                     cwLastShowIdSiblings = emptyMap()
                     _uiState.update {
-                        it.copy(layoutPreferencesReady = false, continueWatchingItems = emptyList())
+                        it.copy(layoutPreferencesReady = false, continueWatchingItems = emptyList(),
+                            upcomingItems = emptyList(), libraryUpcomingItems = emptyList())
                     }
+                    // Personal Home recommendations must never survive a profile switch.
+                    catalogLoadGeneration += 1
+                    cancelInFlightCatalogLoads()
+                    clearCatalogData()
+                    _uiState.update { it.copy(catalogRows = emptyList(), homeRows = emptyList(),
+                        heroItems = emptyList(), gridItems = emptyList()) }
+                    if (addonsCache.isNotEmpty()) loadAllCatalogs(addonsCache, forceReload = true)
                     clearFocusState()
                     _gridFocusState.value = HomeScreenFocusState()
                     // Reset so the new profile's pipeline signals first completion correctly.

@@ -17,14 +17,19 @@ import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.TmdbCollectionMediaType
+import com.nuvio.tv.domain.model.TmdbCatalogFeed
 import com.nuvio.tv.domain.model.TmdbCollectionSort
 import com.nuvio.tv.domain.model.TmdbCollectionSource
 import com.nuvio.tv.domain.model.TmdbCollectionSourceType
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.random.Random
 import java.time.LocalDate
 import java.util.Locale
 import javax.inject.Inject
@@ -44,11 +49,114 @@ class TmdbCollectionSourceResolver @Inject constructor(
 ) {
     private fun string(resId: Int): String = appContext.getString(resId)
 
-    fun resolve(source: TmdbCollectionSource, page: Int = 1): Flow<NetworkResult<CatalogRow>> = flow {
+    private val homeReleaseFilter = TmdbHomeReleaseFilter(fetch = { id ->
+        val response = tmdbApi.getMovieReleaseDates(id, BuildConfig.TMDB_API_KEY)
+        val countries = response.body()?.results?.takeIf { response.isSuccessful }
+        countries?.flatMap { it.releaseDates.orEmpty() }
+            ?.filter { (it.type ?: 0) >= 4 }
+            ?.mapNotNull { item ->
+                item.releaseDate?.take(10)?.let { date ->
+                    runCatching { LocalDate.parse(date).toString() }.getOrNull()
+                }
+            }?.minOrNull().let { date -> if (countries == null) null else date.orEmpty() }
+    })
+
+    private data class ActorDirectoryCache(
+        val timestamp: Long,
+        val rows: List<Pair<TmdbCollectionSource, CatalogRow>>
+    )
+
+    private val actorDirectoryMutex = Mutex()
+    private val actorDirectories = LinkedHashMap<Pair<String, TmdbCollectionMediaType>, ActorDirectoryCache>(8, 0.75f, true)
+
+    /**
+     * Expand a saved recipe into ephemeral native person catalogs. No second
+     * filmography fetch is needed by the screen: return the prepared rows.
+     */
+    suspend fun resolveActorDirectory(mediaType: TmdbCollectionMediaType):
+        List<Pair<TmdbCollectionSource, CatalogRow>> = withContext(Dispatchers.IO) {
+        actorDirectoryMutex.withLock {
+            val language = tmdbSettingsDataStore.settings.first().language
+            val key = language to mediaType
+            val now = System.currentTimeMillis()
+            val lifetime = 3 * 86_400_000L
+            actorDirectories[key]?.takeIf { now - it.timestamp < lifetime }?.let {
+                return@withLock it.rows
+            }
+            val response = tmdbApi.getPopularPeople(BuildConfig.TMDB_API_KEY, language)
+            val people = response.body()?.takeIf { response.isSuccessful }?.results
+                ?: error(string(R.string.tmdb_error_load_source))
+            val candidates = LampaActorRecipes.candidates(people)
+                .shuffled(Random((now / lifetime).toInt()))
+            val failures = java.util.concurrent.atomic.AtomicInteger()
+            val rows = LampaActorRecipes.loadBatches(candidates) { person ->
+                try {
+                    val credits = tmdbApi.getPersonCombinedCredits(person.id, BuildConfig.TMDB_API_KEY, language)
+                    val cast = credits.body()?.takeIf { credits.isSuccessful }?.cast
+                    if (cast == null) {
+                        failures.incrementAndGet()
+                        null
+                    } else {
+                        val items = LampaActorRecipes.credits(cast, mediaType)
+                            .mapNotNull { it.toPreview(mediaType) }
+                        if (items.size <= 5) null else {
+                            val source = TmdbCollectionSource(
+                                sourceType = TmdbCollectionSourceType.PERSON,
+                                title = person.name.orEmpty(),
+                                tmdbId = person.id,
+                                mediaType = mediaType,
+                                sortBy = if (mediaType == TmdbCollectionMediaType.MOVIE)
+                                    TmdbCollectionSort.RELEASE_DATE_DESC.value else TmdbCollectionSort.FIRST_AIR_DATE_DESC.value
+                            )
+                            source to row(source, 1, false, items)
+                        }
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Exception) {
+                    failures.incrementAndGet()
+                    null
+                }
+            }
+            if (rows.isEmpty() && failures.get() > 0) error(string(R.string.tmdb_error_load_source))
+            // Do not cache a partially failed directory for three days.
+            if (failures.get() == 0) {
+                actorDirectories[key] = ActorDirectoryCache(now, rows)
+                if (actorDirectories.size > 12) actorDirectories.remove(actorDirectories.keys.first())
+            }
+            rows
+        }
+    }
+
+    private suspend fun resolveReleasedCatalog(
+        source: TmdbCollectionSource,
+        language: String,
+        page: Int,
+        enabled: Boolean
+    ): CatalogRow {
+        val feed = source.filters.catalogFeed
+        val filterReleased = enabled && feed != TmdbCatalogFeed.UPCOMING && feed != TmdbCatalogFeed.NOW_PLAYING
+        val today = LocalDate.now()
+        var next = page
+        repeat(4) { attempt ->
+            val raw = resolveDiscover(source, language, next)
+            val mediaType = if (source.sourceType == TmdbCollectionSourceType.NETWORK)
+                TmdbCollectionMediaType.TV else source.mediaType
+            val items = if (filterReleased) homeReleaseFilter.filter(raw.items, mediaType, today, feed == TmdbCatalogFeed.HOME_RELEASES)
+                else raw.items
+            val filtered = raw.copy(items = items)
+            if (items.isNotEmpty() || !raw.hasMore || attempt == 3) return filtered
+            next = maxOf(next, raw.currentPage) + 1
+        }
+        error("Unreachable")
+    }
+
+    fun resolve(source: TmdbCollectionSource, page: Int = 1, homeReleaseOnly: Boolean = false): Flow<NetworkResult<CatalogRow>> = flow {
         emit(NetworkResult.Loading)
         val result = runCatching {
             withContext(Dispatchers.IO) {
-                val language = tmdbSettingsDataStore.settings.first().language
+                val settings = tmdbSettingsDataStore.settings.first()
+                val language = settings.language
                 when (source.sourceType) {
                     TmdbCollectionSourceType.LIST -> resolveList(source, language, page)
                     TmdbCollectionSourceType.COLLECTION -> resolveCollection(source, language)
@@ -56,13 +164,16 @@ class TmdbCollectionSourceResolver @Inject constructor(
                     TmdbCollectionSourceType.DIRECTOR -> resolvePersonCredits(source, language)
                     TmdbCollectionSourceType.COMPANY,
                     TmdbCollectionSourceType.NETWORK,
-                    TmdbCollectionSourceType.DISCOVER -> resolveDiscover(source, language, page)
+                    TmdbCollectionSourceType.DISCOVER -> resolveReleasedCatalog(source, language, page, homeReleaseOnly)
                 }
             }
         }
         result.fold(
             onSuccess = { emit(NetworkResult.Success(it)) },
-            onFailure = { emit(NetworkResult.Error(it.message ?: string(R.string.tmdb_error_load_source))) }
+            onFailure = {
+                if (it is CancellationException) throw it
+                emit(NetworkResult.Error(it.message ?: string(R.string.tmdb_error_load_source)))
+            }
         )
     }
 
@@ -193,7 +304,8 @@ class TmdbCollectionSourceResolver @Inject constructor(
                     description = it.overview?.takeIf { value -> value.isNotBlank() },
                     releaseInfo = it.releaseDate?.take(4),
                     released = it.releaseDate?.takeIf { value -> value.isNotBlank() },
-                    imdbRating = it.voteAverage?.toFloat(),
+                    imdbRating = null,
+                    tmdbRating = it.voteAverage?.toFloat(),
                     voteCount = it.voteCount,
                     genres = emptyList()
                 )
@@ -227,7 +339,53 @@ class TmdbCollectionSourceResolver @Inject constructor(
         )
     }
 
+    private suspend fun resolveCatalogFeed(
+        source: TmdbCollectionSource,
+        feed: TmdbCatalogFeed,
+        language: String,
+        page: Int
+    ): CatalogRow {
+        val type = source.mediaType.value
+        val response = if (feed == TmdbCatalogFeed.HOME_RELEASES) {
+            require(source.mediaType == TmdbCollectionMediaType.MOVIE)
+            val today = LocalDate.now()
+            tmdbApi.discoverHomeReleases(
+                apiKey = BuildConfig.TMDB_API_KEY,
+                language = language,
+                page = page,
+                releaseDateGte = today.minusDays(90).toString(),
+                releaseDateLte = today.toString()
+            )
+        } else {
+            val path = when (feed) {
+                TmdbCatalogFeed.TRENDING_DAY -> "trending/$type/day"
+                TmdbCatalogFeed.TRENDING_WEEK -> "trending/$type/week"
+                TmdbCatalogFeed.TOP_RATED -> "$type/top_rated"
+                TmdbCatalogFeed.POPULAR -> "$type/popular"
+                TmdbCatalogFeed.NOW_PLAYING -> {
+                    require(source.mediaType == TmdbCollectionMediaType.MOVIE)
+                    "movie/now_playing"
+                }
+                TmdbCatalogFeed.UPCOMING -> {
+                    require(source.mediaType == TmdbCollectionMediaType.MOVIE)
+                    "movie/upcoming"
+                }
+                TmdbCatalogFeed.HOME_RELEASES -> error("Handled above")
+                TmdbCatalogFeed.POPULAR_ACTORS -> error(string(R.string.lampa_actor_directory_context))
+            }
+            tmdbApi.getCatalogFeed(path, BuildConfig.TMDB_API_KEY, language, page)
+        }
+        if (!response.isSuccessful) error("TMDB HTTP ${response.code()}")
+        val body = response.body() ?: error(string(R.string.tmdb_error_discover_no_data))
+        val current = body.page ?: page
+        val items = body.results.orEmpty().mapNotNull { it.toPreview(source.mediaType) }.distinctBy { it.id }
+        return row(source, current, current < (body.totalPages ?: current), items)
+    }
+
     private suspend fun resolveDiscover(source: TmdbCollectionSource, language: String, page: Int): CatalogRow {
+        if (source.sourceType == TmdbCollectionSourceType.DISCOVER) {
+            source.filters.catalogFeed?.let { return resolveCatalogFeed(source, it, language, page) }
+        }
         val mediaType = if (source.sourceType == TmdbCollectionSourceType.NETWORK) {
             TmdbCollectionMediaType.TV
         } else {
@@ -304,7 +462,7 @@ class TmdbCollectionSourceResolver @Inject constructor(
         return row(
             source = source.copy(mediaType = mediaType),
             page = response.page ?: page,
-            hasMore = (response.page ?: page) < (response.totalPages ?: page) && items.isNotEmpty(),
+            hasMore = (response.page ?: page) < (response.totalPages ?: page),
             items = items
         )
     }
@@ -332,12 +490,12 @@ class TmdbCollectionSourceResolver @Inject constructor(
         return when (sortBy) {
             TmdbCollectionSort.ORIGINAL.value -> this
             TmdbCollectionSort.VOTE_AVERAGE_DESC.value -> sortedWith(
-                compareByDescending<MetaPreview> { it.imdbRating ?: -1f }
+                compareByDescending<MetaPreview> { it.tmdbRating ?: -1f }
                     .thenByDescending { it.releaseInfo ?: "" }
             )
             TmdbCollectionSort.VOTE_COUNT_DESC.value -> sortedWith(
                 compareByDescending<MetaPreview> { it.voteCount ?: -1 }
-                    .thenByDescending { it.imdbRating ?: -1f }
+                    .thenByDescending { it.tmdbRating ?: -1f }
             )
             TmdbCollectionSort.RELEASE_DATE_DESC.value,
             TmdbCollectionSort.FIRST_AIR_DATE_DESC.value -> sortedByDescending { it.releaseInfo ?: "" }
@@ -370,13 +528,15 @@ class TmdbCollectionSourceResolver @Inject constructor(
             description = overview?.takeIf { it.isNotBlank() },
             releaseInfo = (releaseDate ?: firstAirDate)?.take(4),
             released = (releaseDate ?: firstAirDate)?.takeIf { it.isNotBlank() },
-            imdbRating = voteAverage?.toFloat(),
+            imdbRating = null,
+            tmdbRating = voteAverage?.toFloat(),
             voteCount = voteCount,
             genres = emptyList()
         )
     }
 
     private fun TmdbDiscoverResult.toPreview(mediaType: TmdbCollectionMediaType): MetaPreview? {
+        if (adult == true) return null
         val title = title?.takeIf { it.isNotBlank() }
             ?: name?.takeIf { it.isNotBlank() }
             ?: originalTitle?.takeIf { it.isNotBlank() }
@@ -402,9 +562,10 @@ class TmdbCollectionSourceResolver @Inject constructor(
                 TmdbCollectionMediaType.MOVIE -> releaseDate?.takeIf { it.isNotBlank() }
                 TmdbCollectionMediaType.TV -> firstAirDate?.takeIf { it.isNotBlank() }
             },
-            imdbRating = voteAverage?.toFloat(),
+            imdbRating = null,
+            tmdbRating = voteAverage?.toFloat(),
             voteCount = voteCount,
-            genres = emptyList()
+            genres = TmdbPreviewGenres.labels(genreIds, mediaType)
         )
     }
 
@@ -433,9 +594,10 @@ class TmdbCollectionSourceResolver @Inject constructor(
                 TmdbCollectionMediaType.MOVIE -> releaseDate?.takeIf { it.isNotBlank() }
                 TmdbCollectionMediaType.TV -> firstAirDate?.takeIf { it.isNotBlank() }
             },
-            imdbRating = voteAverage?.toFloat(),
+            imdbRating = null,
+            tmdbRating = voteAverage?.toFloat(),
             voteCount = voteCount,
-            genres = emptyList()
+            genres = TmdbPreviewGenres.labels(genreIds, mediaType)
         )
     }
 
@@ -464,9 +626,10 @@ class TmdbCollectionSourceResolver @Inject constructor(
                 TmdbCollectionMediaType.MOVIE -> releaseDate?.takeIf { it.isNotBlank() }
                 TmdbCollectionMediaType.TV -> firstAirDate?.takeIf { it.isNotBlank() }
             },
-            imdbRating = voteAverage?.toFloat(),
+            imdbRating = null,
+            tmdbRating = voteAverage?.toFloat(),
             voteCount = voteCount,
-            genres = emptyList()
+            genres = TmdbPreviewGenres.labels(genreIds, mediaType)
         )
     }
 

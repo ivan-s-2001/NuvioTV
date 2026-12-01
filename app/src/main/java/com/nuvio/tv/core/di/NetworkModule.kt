@@ -38,6 +38,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import okhttp3.Cache
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import com.nuvio.tv.core.network.TmdbApiMirrorInterceptor
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -315,10 +317,22 @@ object NetworkModule {
     @Provides
     @Singleton
     @Named("tmdb")
-    fun provideTmdbRetrofit(okHttpClient: OkHttpClient, moshi: Moshi): Retrofit =
+    fun provideTmdbRetrofit(okHttpClient: OkHttpClient, moshi: Moshi, @ApplicationContext context: Context): Retrofit =
         Retrofit.Builder()
             .baseUrl("https://api.themoviedb.org/3/")
-            .client(okHttpClient)
+            .client(okHttpClient.newBuilder()
+                .connectTimeout(3, TimeUnit.SECONDS)
+                .readTimeout(5, TimeUnit.SECONDS)
+                .callTimeout(25, TimeUnit.SECONDS)
+                .retryOnConnectionFailure(false)
+                .addInterceptor(TmdbApiMirrorInterceptor(listOf(
+                    "https://apitmdb.cub.black/3/".toHttpUrl(),
+                    "https://apitmdb.cub.best/3/".toHttpUrl(),
+                    "https://apitmdb.durex.monster/3/".toHttpUrl(),
+                    "https://apitmdb.cubnotrip.top/3/".toHttpUrl(),
+                    "https://lampa.byskaz.ru/tmdb/api/3/".toHttpUrl()
+                ), context.getSharedPreferences("tmdb_mirrors", Context.MODE_PRIVATE)))
+                .build())
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
 

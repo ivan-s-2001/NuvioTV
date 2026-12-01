@@ -46,7 +46,10 @@ class CatalogRepositoryMalformedEntryTest {
             context = mockk<Context>(relaxed = true),
             api = api,
             layoutPreferenceDataStore = layoutPrefs,
-            serverCatalog = mockk(relaxed = true)
+            serverCatalog = mockk(relaxed = true),
+            tmdbCollectionSourceResolver = mockk(relaxed = true),
+            tmdbSettingsDataStore = mockk(relaxed = true),
+            historyRecommendations = mockk(relaxed = true)
         )
 
         val result = repository.getCatalog(

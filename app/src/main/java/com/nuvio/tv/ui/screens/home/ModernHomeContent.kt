@@ -758,8 +758,8 @@ fun ModernHomeContent(
                                 ?: activeCarouselItem?.heroPreview?.yearText,
                             runtimeText = formatHeroRuntime(enrichedItem.runtime)
                                 ?: activeCarouselItem?.heroPreview?.runtimeText,
-                            imdbText = enrichedItem.imdbRating
-                                ?.let { String.format(java.util.Locale.US, "%.1f", it) },
+                            imdbText = com.nuvio.tv.ui.util.heroRating(enrichedItem)?.text,
+                            ratingIsTmdb = com.nuvio.tv.ui.util.heroRating(enrichedItem)?.isTmdb == true,
                             ageRatingText = enrichedItem.ageRating,
                             statusText = enrichedItem.status,
                             countryText = enrichedItem.country,

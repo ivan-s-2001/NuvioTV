@@ -245,8 +245,34 @@ class FolderDetailViewModel @Inject constructor(
         viewModelScope.launch {
             val collections = collectionsDataStore.collections.first()
             val collection = collections.find { it.id == collectionId }
-            val folder = collection?.folders?.find { it.id == folderId }
+            val storedFolder = collection?.folders?.find { it.id == folderId }
+            var resolvedFolder = storedFolder
+            val preparedRows = mutableMapOf<TmdbCollectionSource, CatalogRow>()
+            val actorRecipe = storedFolder?.sources?.singleOrNull() as? TmdbCollectionSource
+            if (storedFolder != null && actorRecipe != null && actorRecipe.filters.catalogFeed == com.nuvio.tv.domain.model.TmdbCatalogFeed.POPULAR_ACTORS) {
+                val rows = try {
+                    tmdbCollectionSourceResolver.resolveActorDirectory(actorRecipe.mediaType)
+                } catch (ce: kotlinx.coroutines.CancellationException) {
+                    throw ce
+                } catch (_: Exception) {
+                    _uiState.update { it.copy(folder = storedFolder, collectionTitle = collection?.title.orEmpty(),
+                        viewMode = FolderViewMode.TABBED_GRID, isLoading = false,
+                        tabs = listOf(FolderTab(label = actorRecipe.title, isLoading = false,
+                            error = appContext.getString(R.string.tmdb_error_load_source)))) }
+                    return@launch
+                }
+                if (rows.isEmpty()) {
+                    _uiState.update { it.copy(folder = storedFolder, collectionTitle = collection?.title.orEmpty(),
+                        viewMode = FolderViewMode.TABBED_GRID, isLoading = false,
+                        tabs = listOf(FolderTab(label = actorRecipe.title, isLoading = false,
+                            error = appContext.getString(R.string.lampa_actor_directory_empty)))) }
+                    return@launch
+                }
+                preparedRows.putAll(rows)
+                resolvedFolder = storedFolder.copy(sources = rows.map { it.first })
+            }
 
+            val folder = resolvedFolder
             if (folder == null || folder.sources.isEmpty()) {
                 _uiState.update {
                     it.copy(
@@ -394,7 +420,12 @@ class FolderDetailViewModel @Inject constructor(
             rebuildFollowLayoutState()
 
             folder.sources.forEachIndexed { index, source ->
-                loadSourceForTab(index + tabOffset, source)
+                val prepared = (source as? TmdbCollectionSource)?.let { preparedRows[it] }
+                if (source is TmdbCollectionSource && prepared != null) {
+                    loadTmdbSourceForTab(index + tabOffset, source, page = 1, append = false, prepared = prepared)
+                } else {
+                    loadSourceForTab(index + tabOffset, source)
+                }
             }
         }
     }
@@ -1045,7 +1076,7 @@ class FolderDetailViewModel @Inject constructor(
         }
     }
 
-    private fun loadTmdbSourceForTab(tabIndex: Int, source: TmdbCollectionSource, page: Int, append: Boolean) {
+    private fun loadTmdbSourceForTab(tabIndex: Int, source: TmdbCollectionSource, page: Int, append: Boolean, prepared: CatalogRow? = null) {
         if (append) {
             _uiState.update { s ->
                 val tabs = s.tabs.toMutableList()
@@ -1057,7 +1088,9 @@ class FolderDetailViewModel @Inject constructor(
             rebuildFollowLayoutState()
         }
         viewModelScope.launch {
-            tmdbCollectionSourceResolver.resolve(source, page).collect { result ->
+            val results = if (prepared != null) kotlinx.coroutines.flow.flowOf(NetworkResult.Success(prepared))
+                else tmdbCollectionSourceResolver.resolve(source, page)
+            results.collect { result ->
                 when (result) {
                     is NetworkResult.Success -> {
                         val posterPattern = layoutPreferenceDataStore.customPosterUrlPattern.first()
@@ -1074,7 +1107,7 @@ class FolderDetailViewModel @Inject constructor(
                                 val newItems = filteredData.items.filter { "${it.apiType}:${it.id}" !in existingIds }
                                 filteredData.copy(
                                     items = currentRow.items + newItems,
-                                    hasMore = filteredData.hasMore && newItems.isNotEmpty(),
+                                    hasMore = filteredData.hasMore,
                                     isLoading = false
                                 )
                             } else {

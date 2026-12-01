@@ -194,7 +194,9 @@ class HomeCatalogSettingsSyncService @Inject constructor(
     private suspend fun loadLocalPayload(): SyncHomeCatalogPayload {
         val addons = addonRepository.getInstalledAddons().first().enabledAddons()
         val collections = collectionsDataStore.getCurrentCollections()
-        return layoutPreferenceDataStore.exportCatalogSettingsToSyncPayload(addons, collections)
+        return layoutPreferenceDataStore.exportCatalogSettingsToSyncPayload(
+            com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.appendTo(addons), collections
+        )
     }
 
     private suspend fun pushPayload(syncScope: HomeCatalogSyncScope, payload: SyncHomeCatalogPayload) {

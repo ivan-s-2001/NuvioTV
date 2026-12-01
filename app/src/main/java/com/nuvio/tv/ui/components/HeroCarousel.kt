@@ -303,11 +303,8 @@ private fun HeroCarouselSlide(
     val trailingMetadata = remember(runtimeText, releaseYear) {
         listOfNotNull(runtimeText, releaseYear)
     }
-    val ratingText = remember(item.imdbRating, showImdbRatings) {
-        item.imdbRating
-            ?.takeIf { showImdbRatings }
-            ?.let { String.format("%.1f", it) }
-    }
+    val heroScore = remember(item.imdbRating, item.tmdbRating) { com.nuvio.tv.ui.util.heroRating(item) }
+    val ratingText = heroScore?.text?.takeIf { showImdbRatings }
 
     Box(
         modifier = Modifier
@@ -396,7 +393,8 @@ private fun HeroCarouselSlide(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)
                                     ) {
-                                        ImdbRatingSourceLabel(
+                                        HeroRatingSourceLabel(
+                                            isTmdb = heroScore?.isTmdb == true,
                                             logoModifier = Modifier.size(NuvioTheme.spacing.xl),
                                             textStyle = MaterialTheme.typography.labelMedium,
                                             textColor = NuvioTheme.colors.TextSecondary
@@ -404,7 +402,7 @@ private fun HeroCarouselSlide(
                                         Text(
                                             text = ratingText,
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = NuvioTheme.colors.TextSecondary,
+                                            color = com.nuvio.tv.ui.util.heroVoteAccentArgb(ratingText)?.let { Color(it) } ?: NuvioTheme.colors.TextSecondary,
                                             maxLines = 1
                                         )
                                     }

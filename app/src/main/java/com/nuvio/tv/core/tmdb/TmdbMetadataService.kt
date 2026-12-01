@@ -493,7 +493,9 @@ class TmdbMetadataService(
                     collectionName = collectionName,
                     originalTitle = originalTitle,
                     alternativeTitles = altTitles,
-                    trailers = trailers
+                    trailers = trailers,
+                    seasonCount = details?.numberOfSeasons?.takeIf { it > 0 },
+                    episodeCount = details?.numberOfEpisodes?.takeIf { it > 0 }
                 )
                 enrichmentCache[cacheKey] = enrichment
                 requestDeferred.complete(enrichment)
@@ -1675,7 +1677,9 @@ data class TmdbEnrichment(
     val collectionName: String?,
     val originalTitle: String? = null,
     val alternativeTitles: List<String> = emptyList(),
-    val trailers: List<MetaTrailer> = emptyList()
+    val trailers: List<MetaTrailer> = emptyList(),
+    val seasonCount: Int? = null,
+    val episodeCount: Int? = null
 )
 
 data class TmdbEpisodeEnrichment(

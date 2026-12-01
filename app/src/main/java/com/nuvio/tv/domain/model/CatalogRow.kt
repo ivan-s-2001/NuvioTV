@@ -87,6 +87,18 @@ fun CatalogRow.mergeCatalogPage(
     }
     val mergedItems = items + newItems
     val requestedSkip = nextCatalogSkip()
+    if (NativeLampaHomeCatalogs.isNative(addonBaseUrl)) {
+        // Unlike addon item offsets, a native offset must remain on a 20-item
+        // page boundary, even if a filtered page is empty or entirely duplicate.
+        val progressed = page.nextSkip > requestedSkip &&
+            page.nextSkip % NativeLampaHomeCatalogs.PAGE_SIZE == 0
+        val duplicates = if (newItems.isEmpty()) consecutiveDuplicatePages + 1 else 0
+        return page.copy(
+            items = mergedItems,
+            hasMore = page.hasMore && progressed && duplicates < DUPLICATE_PAGE_ADVANCE_LIMIT,
+            consecutiveDuplicatePages = duplicates
+        )
+    }
     val duplicatePageCount = if (newItems.isEmpty() && page.items.isNotEmpty()) {
         consecutiveDuplicatePages + 1
     } else {

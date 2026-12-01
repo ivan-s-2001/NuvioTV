@@ -24,6 +24,14 @@ class CollectionsDataStoreSourceMigrationTest {
     )
 
     @Test
+    fun `catalog pack feeds survive export and import`() {
+        val pack = com.nuvio.tv.domain.model.LampaCatalogPack.create()
+        val imported = store.importFromJson(store.exportToJson(listOf(pack))).single()
+        assertEquals(pack, imported)
+        assertTrue(com.nuvio.tv.domain.model.LampaCatalogPack.isCurrent(listOf(imported)))
+    }
+
+    @Test
     fun `import converts legacy catalogSources to addon sources`() {
         val json = """
             [

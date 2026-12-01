@@ -109,7 +109,7 @@ class MetaPreviewEnricher @Inject constructor(
                 name = enrichment.localizedTitle ?: enriched.name,
                 description = enrichment.description ?: enriched.description,
                 genres = if (enrichment.genres.isNotEmpty()) enrichment.genres else enriched.genres,
-                imdbRating = enriched.imdbRating
+                tmdbRating = enrichment.rating?.toFloat() ?: enriched.tmdbRating
             )
         }
 
@@ -119,7 +119,10 @@ class MetaPreviewEnricher @Inject constructor(
                 status = enrichment.status ?: enriched.status,
                 ageRating = enrichment.ageRating ?: enriched.ageRating,
                 country = enrichment.countries?.joinToString(", ") ?: enriched.country,
-                language = enrichment.language ?: enriched.language
+                language = enrichment.language ?: enriched.language,
+                networks = enrichment.networks.ifEmpty { enriched.networks },
+                seasonCount = enrichment.seasonCount ?: enriched.seasonCount,
+                episodeCount = enrichment.episodeCount ?: enriched.episodeCount
             )
         }
 
