@@ -308,7 +308,9 @@ object NetworkModule {
     ): Retrofit =
         Retrofit.Builder()
             .baseUrl("https://placeholder.nuvio.tv/")
-            .client(okHttpClient)
+            .client(okHttpClient.newBuilder()
+                .addInterceptor(com.nuvio.tv.core.addons.EmbeddedAddonInterceptor())
+                .build())
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
 
