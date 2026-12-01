@@ -1,5 +1,7 @@
 package com.nuvio.tv.ui.screens.search
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.screens.home.HeroBackdropState
 
@@ -682,12 +684,21 @@ internal fun DiscoverGrid(
     // and was causing focus to jump to a different column after long drags.
     var fastScrollStartColumn by remember { mutableStateOf<Int?>(null) }
 
+    val fadeColor = NuvioTheme.colors.Background
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Adaptive(
             minSize = if (globalLandscape) posterCardStyle.height else adaptiveStyle.width
         ),
         modifier = Modifier.fillMaxSize()
+            .drawWithContent {
+                drawContent()
+                val fadeHeight = 24.dp.toPx()
+                val focused = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == focusedItemIndex }
+                if (gridState.canScrollBackward && (focused == null || focused.offset.y >= fadeHeight)) {
+                    drawRect(brush = Brush.verticalGradient(listOf(fadeColor, fadeColor.copy(alpha = 0f)), endY = fadeHeight), size = androidx.compose.ui.geometry.Size(size.width, fadeHeight))
+                }
+            }
             .focusRestorer { focusedItemRequester }
             .dpadVerticalFastScroll(
                 scrollableState = gridState,
