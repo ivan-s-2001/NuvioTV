@@ -317,7 +317,7 @@ object NetworkModule {
     @Provides
     @Singleton
     @Named("tmdb")
-    fun provideTmdbRetrofit(okHttpClient: OkHttpClient, moshi: Moshi): Retrofit =
+    fun provideTmdbRetrofit(okHttpClient: OkHttpClient, moshi: Moshi, @ApplicationContext context: Context): Retrofit =
         Retrofit.Builder()
             .baseUrl("https://api.themoviedb.org/3/")
             .client(okHttpClient.newBuilder()
@@ -325,7 +325,7 @@ object NetworkModule {
                     "https://apitmdb.cub.black/3/".toHttpUrl(),
                     "https://apitmdb.cub.best/3/".toHttpUrl(),
                     "https://lampa.byskaz.ru/tmdb/api/3/".toHttpUrl()
-                )))
+                ), context.getSharedPreferences("tmdb_mirrors", Context.MODE_PRIVATE)))
                 .build())
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()

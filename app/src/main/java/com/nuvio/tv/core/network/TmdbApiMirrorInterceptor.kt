@@ -6,10 +6,16 @@ import okhttp3.Response
 import java.io.IOException
 
 /** A configured gateway must supply its own upstream TMDB credentials. */
-class TmdbApiMirrorInterceptor(private val gateways: List<HttpUrl>) : Interceptor {
+class TmdbApiMirrorInterceptor(private val gateways: List<HttpUrl>, private val preferences: android.content.SharedPreferences) : Interceptor {
     @Volatile private var preferred: HttpUrl? = null
     private val cooldown = java.util.concurrent.ConcurrentHashMap<HttpUrl, Long>()
     private val direct = okhttp3.HttpUrl.Builder().scheme("https").host("api.themoviedb.org").addPathSegment("3").addPathSegment("").build()
+
+    init {
+        preferred = (listOf(direct) + gateways).firstOrNull {
+            it.toString() == preferences.getString("tmdb_api_mirror", null)
+        }
+    }
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
@@ -46,7 +52,10 @@ class TmdbApiMirrorInterceptor(private val gateways: List<HttpUrl>) : Intercepto
                 val response = chain.proceed(outgoing)
                 if (response.isSuccessful && (base == direct ||
                         response.header("Content-Type")?.contains("json", ignoreCase = true) == true)) {
-                    preferred = base
+                    if (preferred != base) {
+                        preferred = base
+                        preferences.edit().putString("tmdb_api_mirror", base.toString()).apply()
+                    }
                     cooldown.remove(base)
                     return response
                 }
