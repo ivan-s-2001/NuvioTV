@@ -410,18 +410,6 @@ fun LibraryScreen(
                 }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
-                    items(uiState.listTabs, key = { it.key }) { tab ->
-                        Button(colors = ButtonDefaults.colors(containerColor = if (uiState.selectedListKey == tab.key) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.BackgroundCard, contentColor = if (uiState.selectedListKey == tab.key) NuvioTheme.colors.Background else NuvioTheme.colors.TextPrimary), onClick = {
-                            viewModel.onSelectListTab(tab.key)
-                            expandedPicker = null
-                        }) {
-                            Text(tab.localizedTitle())
-                        }
-                    }
-                }
-            }
-            item(span = { GridItemSpan(maxLineSpan) }) {
                 LibrarySelectorsRow(
                     sourceMode = uiState.sourceMode,
                     listTabs = uiState.listTabs,
