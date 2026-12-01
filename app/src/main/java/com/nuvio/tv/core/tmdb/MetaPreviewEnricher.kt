@@ -120,7 +120,9 @@ class MetaPreviewEnricher @Inject constructor(
                 ageRating = enrichment.ageRating ?: enriched.ageRating,
                 country = enrichment.countries?.joinToString(", ") ?: enriched.country,
                 language = enrichment.language ?: enriched.language,
-                networks = enrichment.networks.ifEmpty { enriched.networks }
+                networks = enrichment.networks.ifEmpty { enriched.networks },
+                seasonCount = enrichment.seasonCount ?: enriched.seasonCount,
+                episodeCount = enrichment.episodeCount ?: enriched.episodeCount
             )
         }
 
