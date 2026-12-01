@@ -158,7 +158,7 @@ internal fun DiscoverSection(
         )
 
         uiState.discoverResults.getOrNull(focusedItemIndex)?.let { item ->
-            com.nuvio.tv.ui.screens.home.GridHero(item)
+            com.nuvio.tv.ui.screens.home.GridHero(item, compact = gridHasFocus)
         }
 
         Row(
