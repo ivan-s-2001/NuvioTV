@@ -41,6 +41,21 @@ class LampaCatalogPackTest {
     }
 
     @Test
+    fun `all Lampa keyword IDs and upgrade folder IDs are preserved`() {
+        val folders = LampaCatalogPack.keywordFolders()
+        val sources = folders.flatMap { it.sources }.map { it as TmdbCollectionSource }
+        val common = listOf("9882", "10349", "12377", "10873", "9748", "703", "14544",
+            "3133", "9951", "6149", "5484", "470", "10617")
+        assertEquals(listOf("9663", "9717") + common,
+            sources.filter { it.mediaType == TmdbCollectionMediaType.MOVIE }.map { it.filters.withKeywords })
+        assertEquals(common, sources.filter { it.mediaType == TmdbCollectionMediaType.TV }.map { it.filters.withKeywords })
+        assertEquals(6, folders.size)
+        assertTrue(folders.all { it.sources.size <= 5 })
+        assertTrue(LampaCatalogPack.isCurrent(listOf(pack)))
+        assertFalse(LampaCatalogPack.isCurrent(listOf(pack.copy(folders = pack.folders - folders.last()))))
+    }
+
+    @Test
     fun `core date ranges and Likhtar thresholds are preserved`() {
         for (start in listOf(2000, 2010, 2015)) {
             val sources = pack.folders.single { it.id == "${pack.id}-era-$start" }.sources.map { it as TmdbCollectionSource }

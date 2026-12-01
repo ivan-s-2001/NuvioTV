@@ -43,9 +43,11 @@ class TmdbHomeReleaseFilterTest {
 
     @Test
     fun `tv and prefiltered home feeds do not perform per title lookup`() = runTest {
-        val filter = TmdbHomeReleaseFilter(fetch = { error("Unexpected lookup") })
+        var lookups = 0
+        val filter = TmdbHomeReleaseFilter(fetch = { lookups++; null })
         val input = listOf(item(1, "2026-11-01"), item(2, "2026-12-02"))
         assertEquals(listOf("tmdb:1"), filter.filter(input, TmdbCollectionMediaType.TV, today, false).map { it.id })
         assertEquals(listOf("tmdb:1"), filter.filter(input, TmdbCollectionMediaType.MOVIE, today, true).map { it.id })
+        assertEquals(0, lookups)
     }
 }

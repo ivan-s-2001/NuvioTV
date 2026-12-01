@@ -94,7 +94,7 @@ class CollectionsDataStore @Inject constructor(
                 existing == null -> current + collection
                 newFolders.isNotEmpty() ->
                     current.map {
-                        if (it.id == existing.id) it.copy(folders = it.folders + newFolders) else it
+                        if (it.id == collection.id) it.copy(folders = it.folders + newFolders) else it
                     }
                 else -> null
             }
