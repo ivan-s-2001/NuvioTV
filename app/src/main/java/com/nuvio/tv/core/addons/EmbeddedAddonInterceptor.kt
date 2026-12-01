@@ -42,6 +42,42 @@ class EmbeddedAddonInterceptor(
             it.equals(url.substringBefore('?').trimEnd('/').removeSuffix("/manifest.json"), ignoreCase = true)
         }
         private const val PAGE_SIZE = 20
+
+        // Only a suggested order. Saved user order and Follow Addons Order win.
+        val preferredHomeOrder = listOf(
+            Triple("discovery", "movie", "digital"),
+            Triple("discovery", "movie", "trending-week"),
+            Triple("discovery", "series", "trending-week"),
+            Triple("discovery", "series", "recent-episodes"),
+            Triple("discovery", "movie", "recent"),
+            Triple("discovery", "series", "recent"),
+            Triple("discovery", "movie", "top"),
+            Triple("discovery", "series", "top"),
+            Triple("studios", "series", "network-213"),
+            Triple("studios", "series", "network-49"),
+            Triple("studios", "series", "network-2552"),
+            Triple("collections", "movie", "russian"),
+            Triple("collections", "series", "russian"),
+            Triple("studios", "series", "provider-kinopoisk"),
+            Triple("studios", "series", "provider-start"),
+            Triple("studios", "series", "provider-wink"),
+            Triple("studios", "movie", "provider-ivi"),
+            Triple("studios", "movie", "provider-okko"),
+            Triple("collections", "movie", "genre-16"),
+            Triple("anime", "series", "popular"),
+            Triple("collections", "movie", "genre-99")
+        ).map { (group, type, id) ->
+            com.nuvio.tv.core.sync.homeCatalogKey("local.nuvio.ultimate.$group", type, id)
+        }
+
+        fun suggestHomeOrder(keys: List<String>): List<String> {
+            val available = keys.toSet()
+            val preferred = preferredHomeOrder.filter { it in available }
+            // Never move external rows to a different position. Only reorder our slots.
+            val preferredSet = preferred.toSet()
+            val iterator = preferred.iterator()
+            return keys.map { if (it in preferredSet && iterator.hasNext()) iterator.next() else it }
+        }
     }
 
     private data class Recipe(
@@ -94,7 +130,7 @@ class EmbeddedAddonInterceptor(
                 Triple("START", "START", "RU"))) {
                 addRow("studios", type, "provider-" + provider.lowercase(java.util.Locale.ROOT).replace(' ', '-'),
                     "$label · $suffix ($region)", "discover/$tm", released,
-                    home = false, provider = provider, region = region)
+                    home = (region == "RU" && ((type == "series" && provider in setOf("Kinopoisk", "START", "Wink")) || (type == "movie" && provider in setOf("ivi", "Okko")))), provider = provider, region = region)
             }
             addRow("collections", type, "last-year", "Лучшее за прошлый год · $suffix", "discover/$tm",
                 released + mapOf("$dateField.gte" to "${date.year - 1}-01-01",
@@ -129,7 +165,7 @@ class EmbeddedAddonInterceptor(
             for ((id, name) in listOf(35 to "Комедии", 18 to "Драмы", 80 to "Криминал",
                 16 to "Анимация", 9648 to "Детективы", 99 to "Документальные", 10751 to "Семейные")) {
                 addRow("collections", type, "genre-$id", "$name · $suffix", "discover/$tm",
-                    released + ("with_genres" to id.toString()), home = false)
+                    released + ("with_genres" to id.toString()), home = type == "movie" && id in setOf(16, 99))
             }
             val extraGenres = if (type == "movie") listOf(28 to "Боевики", 27 to "Ужасы", 878 to "Фантастика", 53 to "Триллеры", 12 to "Приключения", 14 to "Фэнтези", 36 to "Исторические", 10402 to "Музыка", 10749 to "Мелодрамы", 10752 to "Военные", 37 to "Вестерны")
                 else listOf(10759 to "Приключения", 10765 to "Фантастика и фэнтези", 10768 to "Война и политика", 37 to "Вестерны", 10764 to "Реалити-шоу")
