@@ -7,4 +7,6 @@
     <string name="lampa_catalog_pack_update">Обновить каталог</string>
     <string name="lampa_catalog_pack_fixed">Готовая подборка: фильтрация и сортировка определяются источником.</string>
     <string name="lampa_catalog_pack_convert">Преобразовать в обычный каталог</string>
+    <string name="lampa_home_released_title">Только вышедшие для домашнего просмотра</string>
+    <string name="lampa_home_released_subtitle">Коллекции TMDB: скрывать будущие сериалы и недавние фильмы без домашнего релиза. Не проверяет наличие источника воспроизведения.</string>
 </resources>

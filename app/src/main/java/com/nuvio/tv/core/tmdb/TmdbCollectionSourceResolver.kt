@@ -22,6 +22,7 @@ import com.nuvio.tv.domain.model.TmdbCollectionSort
 import com.nuvio.tv.domain.model.TmdbCollectionSource
 import com.nuvio.tv.domain.model.TmdbCollectionSourceType
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -45,11 +46,48 @@ class TmdbCollectionSourceResolver @Inject constructor(
 ) {
     private fun string(resId: Int): String = appContext.getString(resId)
 
+    private val homeReleaseFilter = TmdbHomeReleaseFilter(fetch = { id ->
+        val response = tmdbApi.getMovieReleaseDates(id, BuildConfig.TMDB_API_KEY)
+        val countries = response.body()?.results?.takeIf { response.isSuccessful }
+        countries?.flatMap { it.releaseDates.orEmpty() }
+            ?.filter { (it.type ?: 0) >= 4 }
+            ?.mapNotNull { item ->
+                item.releaseDate?.take(10)?.let { date ->
+                    runCatching { LocalDate.parse(date).toString() }.getOrNull()
+                }
+            }?.minOrNull().let { date -> if (countries == null) null else date.orEmpty() }
+    })
+
+    private suspend fun resolveReleasedCatalog(
+        source: TmdbCollectionSource,
+        language: String,
+        page: Int,
+        enabled: Boolean
+    ): CatalogRow {
+        val feed = source.filters.catalogFeed
+        if (!enabled || feed == TmdbCatalogFeed.UPCOMING || feed == TmdbCatalogFeed.NOW_PLAYING) {
+            return resolveDiscover(source, language, page)
+        }
+        val today = LocalDate.now()
+        var next = page
+        repeat(4) { attempt ->
+            val raw = resolveDiscover(source, language, next)
+            val mediaType = if (source.sourceType == TmdbCollectionSourceType.NETWORK)
+                TmdbCollectionMediaType.TV else source.mediaType
+            val items = homeReleaseFilter.filter(raw.items, mediaType, today, feed == TmdbCatalogFeed.HOME_RELEASES)
+            val filtered = raw.copy(items = items)
+            if (items.isNotEmpty() || !raw.hasMore || attempt == 3) return filtered
+            next = raw.currentPage + 1
+        }
+        error("Unreachable")
+    }
+
     fun resolve(source: TmdbCollectionSource, page: Int = 1): Flow<NetworkResult<CatalogRow>> = flow {
         emit(NetworkResult.Loading)
         val result = runCatching {
             withContext(Dispatchers.IO) {
-                val language = tmdbSettingsDataStore.settings.first().language
+                val settings = tmdbSettingsDataStore.settings.first()
+                val language = settings.language
                 when (source.sourceType) {
                     TmdbCollectionSourceType.LIST -> resolveList(source, language, page)
                     TmdbCollectionSourceType.COLLECTION -> resolveCollection(source, language)
@@ -57,13 +95,16 @@ class TmdbCollectionSourceResolver @Inject constructor(
                     TmdbCollectionSourceType.DIRECTOR -> resolvePersonCredits(source, language)
                     TmdbCollectionSourceType.COMPANY,
                     TmdbCollectionSourceType.NETWORK,
-                    TmdbCollectionSourceType.DISCOVER -> resolveDiscover(source, language, page)
+                    TmdbCollectionSourceType.DISCOVER -> resolveReleasedCatalog(source, language, page, settings.onlyHomeReleasedCatalogs)
                 }
             }
         }
         result.fold(
             onSuccess = { emit(NetworkResult.Success(it)) },
-            onFailure = { emit(NetworkResult.Error(it.message ?: string(R.string.tmdb_error_load_source))) }
+            onFailure = {
+                if (it is CancellationException) throw it
+                emit(NetworkResult.Error(it.message ?: string(R.string.tmdb_error_load_source)))
+            }
         )
     }
 

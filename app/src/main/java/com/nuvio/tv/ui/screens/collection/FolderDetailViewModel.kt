@@ -1074,7 +1074,7 @@ class FolderDetailViewModel @Inject constructor(
                                 val newItems = filteredData.items.filter { "${it.apiType}:${it.id}" !in existingIds }
                                 filteredData.copy(
                                     items = currentRow.items + newItems,
-                                    hasMore = filteredData.hasMore && newItems.isNotEmpty(),
+                                    hasMore = filteredData.hasMore,
                                     isLoading = false
                                 )
                             } else {

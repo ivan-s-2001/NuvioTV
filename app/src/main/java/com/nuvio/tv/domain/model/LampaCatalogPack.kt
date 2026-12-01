@@ -8,9 +8,11 @@ package com.nuvio.tv.domain.model
 object LampaCatalogPack {
     const val ID = "nuvio-lampa-catalogs-v1"
     const val NEWS_FOLDER_ID = "$ID-current"
+    val UPDATE_FOLDER_IDS: Set<String> = setOf(NEWS_FOLDER_ID) +
+        (1..3).flatMap { listOf("$ID-keywords-movie-$it", "$ID-keywords-tv-$it") }
 
     fun isCurrent(collections: List<Collection>): Boolean = collections.any { collection ->
-        collection.id == ID && collection.folders.any { it.id == NEWS_FOLDER_ID }
+        collection.id == ID && collection.folders.map { it.id }.containsAll(UPDATE_FOLDER_IDS)
     }
 
     private val movie = TmdbCollectionMediaType.MOVIE
@@ -77,6 +79,29 @@ object LampaCatalogPack {
         feed("Лучшие фильмы TMDB", movie, TmdbCatalogFeed.TOP_RATED),
         feed("Лучшие сериалы TMDB", tv, TmdbCatalogFeed.TOP_RATED)
     )
+
+    // Exact IDs and Russian labels from Lampa tmdb.js keywords and lang/ru.js.
+    private val commonKeywords = listOf(
+        "9882" to "Космос", "10349" to "Выживание", "12377" to "Зомби",
+        "10873" to "Школа", "9748" to "Месть", "703" to "Детектив",
+        "14544" to "Роботы", "3133" to "Вампиры", "9951" to "Инопланетяне",
+        "6149" to "Полиция", "5484" to "Перерождение", "470" to "Шпион",
+        "10617" to "Катастрофа"
+    )
+
+    fun keywordFolders(): List<CollectionFolder> =
+        listOf(movie, tv).flatMap { media ->
+            val keywords = if (media == movie)
+                listOf("9663" to "Сиквел", "9717" to "По комиксам") + commonKeywords
+            else commonKeywords
+            val title = if (media == movie) "Фильмы по темам" else "Сериалы по темам"
+            keywords.chunked(5).mapIndexed { index, group ->
+                folder("keywords-${media.value}-${index + 1}", "$title · ${index + 1}",
+                    *group.map { (id, name) ->
+                        source(name, media, TmdbCollectionFilters(withKeywords = id))
+                    }.toTypedArray())
+            }
+        }
 
     fun create(): Collection {
         val ordinary = TmdbCollectionFilters(withoutGenres = "16")
@@ -148,7 +173,7 @@ object LampaCatalogPack {
                 folder("studios", "Анимационные студии",
                     source("Disney — мультфильмы", movie, TmdbCollectionFilters(withGenres = "16", withCompanies = "2")),
                     source("Pixar", movie, TmdbCollectionFilters(withCompanies = "3")))
-            )
+            ) + keywordFolders()
         )
     }
 }

@@ -82,17 +82,19 @@ class CollectionsDataStore @Inject constructor(
     }
 
     /** Atomically add a built-in catalog without replacing user collections. */
-    suspend fun addCollectionIfAbsent(collection: Collection, newFolderId: String? = null): Boolean {
+    suspend fun addCollectionIfAbsent(collection: Collection, newFolderIds: Set<String> = emptySet()): Boolean {
         var added = false
         store().edit { prefs ->
             val current = parseCollections(prefs[collectionsKey])
             val existing = current.firstOrNull { it.id == collection.id }
-            val newFolder = collection.folders.firstOrNull { it.id == newFolderId }
+            val newFolders = collection.folders.filter { folder ->
+                folder.id in newFolderIds && existing?.folders?.none { it.id == folder.id } == true
+            }
             val updated = when {
                 existing == null -> current + collection
-                newFolder != null && existing.folders.none { it.id == newFolder.id } ->
+                newFolders.isNotEmpty() ->
                     current.map {
-                        if (it.id == existing.id) it.copy(folders = it.folders + newFolder) else it
+                        if (it.id == existing.id) it.copy(folders = it.folders + newFolders) else it
                     }
                 else -> null
             }

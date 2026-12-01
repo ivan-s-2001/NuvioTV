@@ -78,7 +78,7 @@ class CollectionManagementViewModel @Inject constructor(
         _uiState.update { it.copy(isInstallingCatalogPack = true, catalogPackFailed = false) }
         viewModelScope.launch {
             try {
-                if (collectionsDataStore.addCollectionIfAbsent(LampaCatalogPack.create(), LampaCatalogPack.NEWS_FOLDER_ID)) {
+                if (collectionsDataStore.addCollectionIfAbsent(LampaCatalogPack.create(), LampaCatalogPack.UPDATE_FOLDER_IDS)) {
                     collectionSyncService.triggerPush()
                 }
             } catch (ce: CancellationException) {

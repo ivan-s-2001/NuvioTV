@@ -7,4 +7,6 @@
     <string name="lampa_catalog_pack_update">Update catalogs</string>
     <string name="lampa_catalog_pack_fixed">Built-in feed: filters and sort are defined by the endpoint.</string>
     <string name="lampa_catalog_pack_convert">Convert to custom Discover</string>
+    <string name="lampa_home_released_title">Home-released titles only</string>
+    <string name="lampa_home_released_subtitle">TMDB collections: hide upcoming series and recent movies without a known home release. Does not verify streaming availability.</string>
 </resources>
