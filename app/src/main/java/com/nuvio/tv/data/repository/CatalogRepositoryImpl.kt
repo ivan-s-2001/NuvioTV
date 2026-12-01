@@ -30,7 +30,8 @@ class CatalogRepositoryImpl @Inject constructor(
     private val layoutPreferenceDataStore: LayoutPreferenceDataStore,
     private val serverCatalog: ServerCatalog,
     private val tmdbCollectionSourceResolver: com.nuvio.tv.core.tmdb.TmdbCollectionSourceResolver,
-    private val tmdbSettingsDataStore: com.nuvio.tv.data.local.TmdbSettingsDataStore
+    private val tmdbSettingsDataStore: com.nuvio.tv.data.local.TmdbSettingsDataStore,
+    private val historyRecommendations: com.nuvio.tv.core.tmdb.LampaHistoryRecommendations
 ) : CatalogRepository {
     companion object {
         private const val TAG = "CatalogRepository"
@@ -54,6 +55,19 @@ class CatalogRepositoryImpl @Inject constructor(
         if (com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.isNative(addonBaseUrl)) {
             val provider = com.nuvio.tv.domain.model.NativeLampaHomeCatalogs
             val settings = tmdbSettingsDataStore.settings.first()
+            if (addonId == provider.ID && catalogId == provider.RECOMMENDATIONS_ID && type == "movie" && skip >= 0 && skip % provider.PAGE_SIZE == 0) {
+                val items = historyRecommendations.load(settings.language, settings.onlyHomeReleasedCatalogs)
+                val pattern = layoutPreferenceDataStore.customPosterUrlPattern.first()
+                val screens = layoutPreferenceDataStore.customPosterEnabledScreens.first()
+                val pageItems = items.drop(skip).take(provider.PAGE_SIZE).withCustomPosterUrls(
+                    com.nuvio.tv.core.poster.patternForScreen(pattern, posterScreen, screens))
+                emit(NetworkResult.Success(CatalogRow(addonId = addonId, addonName = addonName,
+                    addonBaseUrl = addonBaseUrl, catalogId = catalogId, catalogName = catalogName,
+                    type = ContentType.MOVIE, items = pageItems, currentPage = skip / provider.PAGE_SIZE,
+                    supportsSkip = true, skipStep = provider.PAGE_SIZE, nextSkip = skip + provider.PAGE_SIZE,
+                    hasMore = skip + provider.PAGE_SIZE < items.size)))
+                return@flow
+            }
             val source = provider.source(catalogId, type, settings.onlyHomeReleasedCatalogs, extraArgs["genre"],
                 com.nuvio.tv.domain.model.NativeDiscoverFilters.fromArgs(extraArgs),
                 extraArgs["native_kind"]?.let { name -> com.nuvio.tv.domain.model.NativeDiscoverKind.entries.firstOrNull { it.name == name } })

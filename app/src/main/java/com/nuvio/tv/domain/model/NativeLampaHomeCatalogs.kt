@@ -9,6 +9,7 @@ object NativeLampaHomeCatalogs {
     const val ID = "nuvio.native.lampa.catalogs"
     const val BASE = "native://lampa-catalogs"
     const val PAGE_SIZE = 20
+    const val RECOMMENDATIONS_ID = "movie-history-recommendations"
 
     // Exact main() order from Lampa's TMDB provider. Home release filtering
     // switches the first source only; it does not change the row identity.
@@ -178,6 +179,10 @@ object NativeLampaHomeCatalogs {
                     extra = listOf(CatalogExtra(name = "skip")), pageSize = PAGE_SIZE,
                     showInHome = true, hasExplicitShowInHome = true
                 )
+            }.toMutableList().apply {
+                add(1, CatalogDescriptor(type = ContentType.MOVIE, id = RECOMMENDATIONS_ID,
+                    name = "Рекомендуем вам", extra = listOf(CatalogExtra(name = "skip")),
+                    pageSize = PAGE_SIZE, showInHome = true, hasExplicitShowInHome = true))
             }
         )
     }

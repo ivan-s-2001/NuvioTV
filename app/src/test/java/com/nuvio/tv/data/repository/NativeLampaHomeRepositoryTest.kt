@@ -38,7 +38,7 @@ class NativeLampaHomeRepositoryTest {
                 items = emptyList(), currentPage = 4, hasMore = true)
         ))
         val repository = CatalogRepositoryImpl(mockk<Context>(relaxed = true), api, preferences,
-            mockk(relaxed = true), resolver, settings)
+            mockk(relaxed = true), resolver, settings, mockk(relaxed = true))
         val result = repository.getCatalog(addonBaseUrl = provider.BASE, addonId = provider.ID,
             addonName = "TMDB", catalogId = "movie-now_playing", catalogName = "Now", type = "movie",
             skip = 20, skipStep = 20, supportsSkip = true).last() as NetworkResult.Success

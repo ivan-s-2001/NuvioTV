@@ -433,6 +433,13 @@ class HomeViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(layoutPreferencesReady = false, continueWatchingItems = emptyList())
                     }
+                    // Personal Home recommendations must never survive a profile switch.
+                    catalogLoadGeneration += 1
+                    cancelInFlightCatalogLoads()
+                    clearCatalogData()
+                    _uiState.update { it.copy(catalogRows = emptyList(), homeRows = emptyList(),
+                        heroItems = emptyList(), gridItems = emptyList()) }
+                    if (addonsCache.isNotEmpty()) loadAllCatalogs(addonsCache, forceReload = true)
                     clearFocusState()
                     _gridFocusState.value = HomeScreenFocusState()
                     // Reset so the new profile's pipeline signals first completion correctly.

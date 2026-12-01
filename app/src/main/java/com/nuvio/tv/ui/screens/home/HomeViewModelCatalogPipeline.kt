@@ -1169,6 +1169,8 @@ internal fun HomeViewModel.mergeRefreshedCatalogRow(
     forceReplace: Boolean = false
 ): Boolean {
     val current = readCatalogRow(key) ?: return false
+    if (fresh.catalogId == com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.RECOMMENDATIONS_ID &&
+        com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.isNative(fresh.addonBaseUrl)) return false
     if (current.items.isEmpty()) return false
     if (forceReplace) return false
     if (com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.isNative(fresh.addonBaseUrl)) {
