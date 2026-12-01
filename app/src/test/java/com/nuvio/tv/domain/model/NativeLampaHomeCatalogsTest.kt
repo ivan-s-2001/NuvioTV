@@ -40,6 +40,28 @@ class NativeLampaHomeCatalogsTest {
     }
 
     @Test
+    fun `discover uses original platform IDs and genre mapping without adding home rows`() {
+        val catalogs = NativeLampaHomeCatalogs.discoverDescriptor().catalogs
+        assertEquals(66, catalogs.size)
+        assertEquals(catalogs.size, catalogs.map { it.id }.distinct().size)
+        val network = catalogs.filter { "-network-" in it.id }
+        assertEquals(28, network.size)
+        assertEquals(setOf("3871", "3827", "3923", "5806", "4085", "2452", "2493", "2581", "213", "49", "2739", "2552", "1024", "13"),
+            network.map { NativeLampaHomeCatalogs.source(it.id, it.apiType, false)!!.filters.withNetworks }.toSet())
+        val tv = catalogs.single { it.id == "tv-all" }
+        val movie = catalogs.single { it.id == "movie-all" }
+        assertEquals(16, tv.extra.single { it.name == "genre" }.options!!.size)
+        assertEquals(19, movie.extra.single { it.name == "genre" }.options!!.size)
+        val selected = NativeLampaHomeCatalogs.source("tv-network-213-new", "series", false, "Драма")!!
+        assertEquals("213", selected.filters.withNetworks)
+        assertEquals("18", selected.filters.withGenres)
+        assertEquals("first_air_date.desc", selected.sortBy)
+        assertNull(NativeLampaHomeCatalogs.source("movie-trending_day", "movie", false, "Драма"))
+        assertNull(NativeLampaHomeCatalogs.source("movie-all", "movie", false, "invalid"))
+        assertEquals(42, NativeLampaHomeCatalogs.descriptor().catalogs.size)
+    }
+
+    @Test
     fun `native feeds are available to a fresh profile without collections or installed addons`() {
         val addon = NativeLampaHomeCatalogs.descriptor()
         assertEquals(42, addon.catalogs.size)

@@ -934,7 +934,8 @@ class SearchViewModel @Inject constructor(
             return
         }
 
-        val discoverCatalogs = addons.flatMap { addon ->
+        val native = com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.discoverDescriptor()
+        val discoverCatalogs = (addons.filterNot { it.id == native.id } + native).flatMap { addon ->
             addon.catalogs
                 .filter { catalog ->
                     !(catalog.supportsExtra("search") &&
@@ -1102,6 +1103,7 @@ class SearchViewModel @Inject constructor(
                 _uiState.update { it.copy(discoverLoadingMore = true) }
             }
 
+            val nativeCatalog = com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.isNative(selectedCatalog.addonBaseUrl)
             val currentPage = if (reset) 1 else state.discoverPage + 1
             val skip = if (currentPage <= 1) 0 else (currentPage - 1) * selectedCatalog.skipStep
             val visibleCountBeforeRequest = state.discoverResults.size
@@ -1156,7 +1158,9 @@ class SearchViewModel @Inject constructor(
                         }
                         val visible = deduped.take(visibleLimit)
                         val pending = deduped.drop(visibleLimit)
-                        val shouldStopPagination = !reset && !hasNewUniqueIncoming
+                        val returnedPage = if (nativeCatalog) result.data.currentPage + 1 else currentPage
+                        val shouldStopPagination = !reset && !hasNewUniqueIncoming &&
+                            (!nativeCatalog || returnedPage < currentPage || !result.data.hasMore)
                         _uiState.update {
                             it.copy(
                                 discoverLoading = false,
@@ -1164,7 +1168,7 @@ class SearchViewModel @Inject constructor(
                                 discoverResults = visible,
                                 pendingDiscoverResults = pending,
                                 discoverHasMore = if (shouldStopPagination) false else result.data.hasMore,
-                                discoverPage = if (shouldStopPagination) it.discoverPage else currentPage
+                                discoverPage = if (shouldStopPagination) it.discoverPage else returnedPage
                             )
                         }
                         revealBatchAfterNextDiscoverFetch = false

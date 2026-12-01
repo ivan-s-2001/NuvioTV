@@ -184,7 +184,7 @@ internal fun DiscoverSection(
                 blockFocus = blockFilterFocus
             )
 
-            DiscoverDropdownPicker(
+            if (genres.isNotEmpty()) DiscoverDropdownPicker(
                 modifier = Modifier.weight(1f),
                 title = stringResource(R.string.discover_filter_genre),
                 value = selectedGenreLabel,

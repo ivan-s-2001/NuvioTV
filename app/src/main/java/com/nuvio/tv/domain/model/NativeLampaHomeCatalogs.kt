@@ -39,6 +39,28 @@ object NativeLampaHomeCatalogs {
         "37" to "Вестерн"
     )
 
+    private val tvGenres = listOf(
+        "10759" to "Боевик и Приключения",
+        "16" to "Мультфильм",
+        "35" to "Комедия",
+        "80" to "Криминал",
+        "99" to "Документальный",
+        "18" to "Драма",
+        "10751" to "Семейный",
+        "10762" to "Детский",
+        "9648" to "Детектив",
+        "10763" to "Новости",
+        "10764" to "Реалити-шоу",
+        "10765" to "НФ и Фэнтези",
+        "10766" to "Мыльная опера",
+        "10767" to "Ток-шоу",
+        "10768" to "Война и Политика",
+        "37" to "Вестерн"
+    )
+
+    private fun genresFor(media: TmdbCollectionMediaType) =
+        if (media == TmdbCollectionMediaType.TV) tvGenres else movieGenres
+
     private val genreRecipes = movieGenres.map { (id, title) ->
         TmdbCollectionSource(TmdbCollectionSourceType.DISCOVER, title,
             mediaType = TmdbCollectionMediaType.MOVIE,
@@ -54,25 +76,77 @@ object NativeLampaHomeCatalogs {
     private val recipes = mainRecipes +
         (genreRecipes + keywordRecipes).shuffled(kotlin.random.Random(0x4C414D50))
 
+    // Native Discover only: source IDs from Podborki and ordering modes
+    // from New Category. Keep the 42 existing Home rows unchanged.
+    private val networkRecipes = listOf(
+        "3871" to "Okko",
+        "3827" to "Кинопоиск",
+        "3923" to "ИВИ",
+        "5806" to "Wink",
+        "4085" to "KION",
+        "2452" to "Premier",
+        "2493" to "START",
+        "2581" to "Amediateka",
+        "213" to "Netflix",
+        "49" to "HBO",
+        "2739" to "Disney+",
+        "2552" to "Apple TV+",
+        "1024" to "Prime Video",
+        "13" to "Nickelodeon"
+    ).flatMap { (id, title) ->
+        val source = TmdbCollectionSource(TmdbCollectionSourceType.DISCOVER, title,
+            mediaType = TmdbCollectionMediaType.TV, filters = TmdbCollectionFilters(withNetworks = id))
+        listOf(source, source.copy(title = "$title — по дате премьеры",
+            sortBy = TmdbCollectionSort.FIRST_AIR_DATE_DESC.value))
+    }
+
+    private val browseRecipes = listOf(
+        TmdbCollectionSource(TmdbCollectionSourceType.DISCOVER, "Все фильмы"),
+        TmdbCollectionSource(TmdbCollectionSourceType.DISCOVER, "Все сериалы",
+            mediaType = TmdbCollectionMediaType.TV)
+    ) + mainRecipes + networkRecipes +
+        LampaCatalogPack.keywordFolders().flatMap { it.sources }.filterIsInstance<TmdbCollectionSource>()
+
     private fun catalogId(source: TmdbCollectionSource): String {
         val suffix = source.filters.catalogFeed?.name?.lowercase(java.util.Locale.ROOT)
             ?: source.filters.withGenres?.let { "genre-$it" }
             ?: source.filters.withKeywords?.let { "keyword-$it" }
-            ?: error("Unknown native recipe")
+            ?: source.filters.withNetworks?.let { "network-$it-" + if (source.sortBy == TmdbCollectionSort.FIRST_AIR_DATE_DESC.value) "new" else "popular" }
+            ?: "all"
         return "${source.mediaType.value}-$suffix"
     }
 
     fun isNative(baseUrl: String): Boolean = baseUrl == BASE
 
-    fun source(id: String, type: String, onlyHomeReleased: Boolean): TmdbCollectionSource? {
-        val recipe = recipes.firstOrNull {
+    fun source(id: String, type: String, onlyHomeReleased: Boolean, genre: String? = null): TmdbCollectionSource? {
+        val recipe = (recipes + browseRecipes).firstOrNull {
             val expected = if (it.mediaType == TmdbCollectionMediaType.TV) ContentType.SERIES else ContentType.MOVIE
             catalogId(it) == id && ContentType.fromString(type) == expected
         } ?: return null
+        if (genre != null) {
+            if (!supportsGenre(recipe)) return null
+            val genreId = genresFor(recipe.mediaType).firstOrNull { it.second == genre || it.first == genre }?.first
+                ?: return null
+            return recipe.copy(filters = recipe.filters.copy(withGenres = genreId))
+        }
         return if (onlyHomeReleased && recipe.filters.catalogFeed == TmdbCatalogFeed.NOW_PLAYING) {
             recipe.copy(filters = recipe.filters.copy(catalogFeed = TmdbCatalogFeed.HOME_RELEASES))
         } else recipe
     }
+
+    private fun supportsGenre(source: TmdbCollectionSource): Boolean =
+        source.filters.catalogFeed == null && source.filters.withGenres == null
+
+    /** Same local provider, a different catalog listing for Discover. */
+    fun discoverDescriptor(): Addon = descriptor().copy(catalogs = browseRecipes.map { source ->
+        val type = if (source.mediaType == TmdbCollectionMediaType.TV) ContentType.SERIES else ContentType.MOVIE
+        val extras = buildList {
+            add(CatalogExtra(name = "skip"))
+            if (supportsGenre(source)) add(CatalogExtra(name = "genre", options = genresFor(source.mediaType).map { it.second }))
+        }
+        CatalogDescriptor(type = type, id = catalogId(source), name = source.title,
+            extra = extras, pageSize = PAGE_SIZE, showInHome = false, hasExplicitShowInHome = true)
+    })
 
     fun descriptor(settings: TmdbSettings = TmdbSettings()): Addon {
         return Addon(
