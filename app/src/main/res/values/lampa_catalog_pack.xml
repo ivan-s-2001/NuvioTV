@@ -11,4 +11,6 @@
     <string name="lampa_home_released_subtitle">TMDB collections: hide upcoming series and recent movies without a known home release. Does not verify streaming availability.</string>
     <string name="lampa_actor_directory_context">Open the actor recipe as a separate collection folder.</string>
     <string name="lampa_actor_directory_empty">No matching filmographies found.</string>
+    <string name="lampa_tmdb_key_missing">TMDB API key is missing. Set TMDB_API_KEY in local.properties and rebuild the APK.</string>
+    <string name="lampa_tmdb_load_failed">Could not load built-in TMDB catalogs: %1$s</string>
 </resources>

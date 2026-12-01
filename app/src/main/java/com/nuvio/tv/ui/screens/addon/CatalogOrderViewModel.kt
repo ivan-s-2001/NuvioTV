@@ -385,7 +385,7 @@ class CatalogOrderViewModel @Inject constructor(
                 persistedDisabledKeys = disabledKeys
 
                 val items = buildOrderedCatalogItems(
-                    addons = com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.appendTo(addons, collections),
+                    addons = com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.appendTo(addons),
                     collections = collections,
                     savedOrderKeys = savedOrderKeys,
                     disabledKeys = disabledKeys,

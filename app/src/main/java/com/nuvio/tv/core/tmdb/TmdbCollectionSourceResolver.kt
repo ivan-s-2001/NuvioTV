@@ -374,8 +374,8 @@ class TmdbCollectionSourceResolver @Inject constructor(
             }
             tmdbApi.getCatalogFeed(path, BuildConfig.TMDB_API_KEY, language, page)
         }
-        val body = response.body()?.takeIf { response.isSuccessful }
-            ?: error(string(R.string.tmdb_error_discover_no_data))
+        if (!response.isSuccessful) error("TMDB HTTP ${response.code()}")
+        val body = response.body() ?: error(string(R.string.tmdb_error_discover_no_data))
         val current = body.page ?: page
         val items = body.results.orEmpty().mapNotNull { it.toPreview(source.mediaType) }.distinctBy { it.id }
         return row(source, current, current < (body.totalPages ?: current), items)

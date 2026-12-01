@@ -74,8 +74,7 @@ object NativeLampaHomeCatalogs {
         } else recipe
     }
 
-    fun descriptor(collections: List<Collection>, settings: TmdbSettings = TmdbSettings()): Addon? {
-        if (collections.none { it.id == LampaCatalogPack.ID }) return null
+    fun descriptor(settings: TmdbSettings = TmdbSettings()): Addon {
         return Addon(
             id = ID, name = "TMDB", version = "2", description = null,
             logo = null, baseUrl = BASE, types = listOf(ContentType.MOVIE, ContentType.SERIES),
@@ -94,6 +93,6 @@ object NativeLampaHomeCatalogs {
         )
     }
 
-    fun appendTo(addons: List<Addon>, collections: List<Collection>, settings: TmdbSettings = TmdbSettings()): List<Addon> =
-        listOfNotNull(descriptor(collections, settings)) + addons.filterNot { it.id == ID || isNative(it.baseUrl) }
+    fun appendTo(addons: List<Addon>, settings: TmdbSettings = TmdbSettings()): List<Addon> =
+        listOf(descriptor(settings)) + addons.filterNot { it.id == ID || isNative(it.baseUrl) }
 }

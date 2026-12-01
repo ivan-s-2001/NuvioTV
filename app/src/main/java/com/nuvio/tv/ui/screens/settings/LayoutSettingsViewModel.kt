@@ -184,8 +184,7 @@ class LayoutSettingsViewModel @Inject constructor(
     private val trailerSettingsDataStore: TrailerSettingsDataStore,
     private val addonRepository: AddonRepository,
     private val metaRepository: com.nuvio.tv.domain.repository.MetaRepository,
-    private val homeCatalogSettingsSyncService: HomeCatalogSettingsSyncService,
-    private val collectionsDataStore: com.nuvio.tv.data.local.CollectionsDataStore
+    private val homeCatalogSettingsSyncService: HomeCatalogSettingsSyncService
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LayoutSettingsUiState())
@@ -1077,9 +1076,8 @@ class LayoutSettingsViewModel @Inject constructor(
 
     private fun loadAvailableCatalogs() {
         viewModelScope.launch {
-            kotlinx.coroutines.flow.combine(addonRepository.getInstalledAddons(), collectionsDataStore.collections) { installed, collections ->
-                com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.appendTo(installed.enabledAddons(), collections)
-            }.collectLatest { addons ->
+            addonRepository.getInstalledAddons().collectLatest { installed ->
+                val addons = com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.appendTo(installed.enabledAddons())
                 val catalogs = addons.flatMap { addon ->
                     addon.catalogs
                         .filter { catalog ->

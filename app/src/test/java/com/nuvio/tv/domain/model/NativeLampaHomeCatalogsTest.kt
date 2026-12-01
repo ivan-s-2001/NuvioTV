@@ -4,12 +4,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NativeLampaHomeCatalogsTest {
-    private val pack = listOf(LampaCatalogPack.create())
-
     @Test
     fun `main feed order and IDs stay stable across home release preference`() {
-        val original = NativeLampaHomeCatalogs.descriptor(pack)!!
-        val filtered = NativeLampaHomeCatalogs.descriptor(pack, TmdbSettings(onlyHomeReleasedCatalogs = true))!!
+        val original = NativeLampaHomeCatalogs.descriptor()
+        val filtered = NativeLampaHomeCatalogs.descriptor(TmdbSettings(onlyHomeReleasedCatalogs = true))
         assertEquals(original.catalogs, filtered.catalogs)
         assertNotEquals(original.configVersion, filtered.configVersion)
         val feeds = original.catalogs.take(8).map {
@@ -27,7 +25,7 @@ class NativeLampaHomeCatalogsTest {
 
     @Test
     fun `main tail includes all original genre and movie keyword recipes with stable identities`() {
-        val descriptor = NativeLampaHomeCatalogs.descriptor(pack)!!
+        val descriptor = NativeLampaHomeCatalogs.descriptor()
         val tail = descriptor.catalogs.drop(8)
         val sources = tail.map { NativeLampaHomeCatalogs.source(it.id, it.apiType, false)!! }
         assertEquals(34, tail.size)
@@ -38,15 +36,15 @@ class NativeLampaHomeCatalogsTest {
             sources.mapNotNull { it.filters.withKeywords }.toSet())
         assertTrue(sources.all { it.mediaType == TmdbCollectionMediaType.MOVIE &&
             it.filters.withOriginalLanguage == null })
-        assertEquals(descriptor.catalogs, NativeLampaHomeCatalogs.descriptor(pack)!!.catalogs)
+        assertEquals(descriptor.catalogs, NativeLampaHomeCatalogs.descriptor().catalogs)
     }
 
     @Test
-    fun `native feed exists only after pack activation and never exposes stream or metadata resources`() {
-        assertNull(NativeLampaHomeCatalogs.descriptor(emptyList()))
-        val addon = NativeLampaHomeCatalogs.descriptor(pack)!!
+    fun `native feeds are available to a fresh profile without collections or installed addons`() {
+        val addon = NativeLampaHomeCatalogs.descriptor()
+        assertEquals(42, addon.catalogs.size)
         assertEquals(listOf("catalog"), addon.resources.map { it.name })
-        assertEquals(listOf(addon), NativeLampaHomeCatalogs.appendTo(listOf(addon), pack))
-        assertTrue(NativeLampaHomeCatalogs.appendTo(listOf(addon), emptyList()).isEmpty())
+        assertEquals(listOf(addon), NativeLampaHomeCatalogs.appendTo(emptyList()))
+        assertEquals(listOf(addon), NativeLampaHomeCatalogs.appendTo(listOf(addon)))
     }
 }

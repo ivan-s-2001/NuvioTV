@@ -131,9 +131,9 @@ internal fun HomeViewModel.observeTmdbSettingsPipeline() {
 internal fun HomeViewModel.observeInstalledAddonsPipeline() {
     viewModelScope.launch {
         combine(addonRepository.getInstalledAddons(), serverCatalog.addons,
-            collectionsDataStore.collections, tmdbSettingsDataStore.settings) { installed, servers, collections, settings ->
+            tmdbSettingsDataStore.settings) { installed, servers, settings ->
             com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.appendTo(
-                installed.enabledAddons() + servers, collections, settings
+                installed.enabledAddons() + servers, settings
             )
         }
             .distinctUntilChanged()
@@ -165,6 +165,7 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
 
     activeCatalogLoadSignature = signature
     catalogsLoadInProgress = true
+    nativeCatalogLoadError = null
     // A full load leaves every catalog fresh, so the next return to Home has nothing to do.
     lastHomeCatalogRefreshAtMs = android.os.SystemClock.elapsedRealtime()
     catalogLoadGeneration += 1
@@ -215,6 +216,20 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
         }
 
         rebuildCatalogOrder(addons)
+
+        // A fresh clone has no TMDB credentials unless explicitly configured.
+        // Report that failure rather than pretending there are no catalogs.
+        if (addons.all { com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.isNative(it.baseUrl) } &&
+            com.nuvio.tv.BuildConfig.TMDB_API_KEY.isBlank()) {
+            catalogsLoadInProgress = false
+            pendingCatalogLoads = 0
+            clearCatalogData()
+            val message = appContext.getString(R.string.lampa_tmdb_key_missing)
+            nativeCatalogLoadError = message
+            _uiState.update { it.copy(isLoading = false, error = message,
+                catalogRows = emptyList(), homeRows = emptyList(), heroItems = emptyList(), gridItems = emptyList()) }
+            return
+        }
 
         // Hero has its own catalog sources (heroCatalogKeys) configured
         // independently in Layout Settings.  When the user has explicitly
@@ -490,6 +505,11 @@ internal fun HomeViewModel.loadCatalogPipeline(
                         // pendingCatalogLoads==0 trigger the update.
                     }
                     is NetworkResult.Error -> {
+                        if (com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.isNative(addon.baseUrl)) {
+                            nativeCatalogLoadError = if (com.nuvio.tv.BuildConfig.TMDB_API_KEY.isBlank())
+                                appContext.getString(R.string.lampa_tmdb_key_missing)
+                            else appContext.getString(R.string.lampa_tmdb_load_failed, result.message)
+                        }
                         val errorKey = catalogKey(
                             addonId = addon.id,
                             type = catalog.apiType,
@@ -897,7 +917,9 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
 
     // Clear any stale error when content is now available (e.g., hero
     // catalogs loaded after the initial startup race set an error).
-    val hasContent = computedHomeRows.isNotEmpty() || baseHeroItems.isNotEmpty() || displayRows.isNotEmpty()
+    val hasContent = computedHomeRows.any { it is HomeRow.CollectionRow } ||
+        baseHeroItems.isNotEmpty() || displayRows.any { it.items.isNotEmpty() }
+    val initialLoadPending = !hasContent && pendingCatalogLoads > 0 && catalogsLoadInProgress
 
     _uiState.update { state ->
         state.copy(
@@ -905,8 +927,11 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
             heroItems = if (state.heroItems == baseHeroItems) state.heroItems else baseHeroItems,
             gridItems = if (state.gridItems == nextGridItems) state.gridItems else nextGridItems,
             homeRows = if (state.homeRows == computedHomeRows) state.homeRows else computedHomeRows,
-            isLoading = false,
-            error = if (hasContent) null else state.error
+            isLoading = initialLoadPending,
+            error = when {
+                hasContent || initialLoadPending -> null
+                else -> nativeCatalogLoadError ?: state.error
+            }
         )
     }
 
