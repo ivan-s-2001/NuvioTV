@@ -157,8 +157,14 @@ internal fun DiscoverSection(
             color = if (showBuiltInHeader) NuvioTheme.colors.TextPrimary else Color.Transparent
         )
 
-        uiState.discoverResults.getOrNull(focusedItemIndex)?.let { item ->
-            com.nuvio.tv.ui.screens.home.GridHero(item, compact = gridHasFocus)
+        var lastPreviewIndex by remember(uiState.selectedDiscoverCatalogKey) { mutableStateOf(0) }
+        val previewIndex = focusedItemIndex.takeIf { it in uiState.discoverResults.indices }
+        androidx.compose.runtime.LaunchedEffect(previewIndex) {
+            if (previewIndex != null) lastPreviewIndex = previewIndex
+        }
+        (uiState.discoverResults.getOrNull(previewIndex ?: lastPreviewIndex)
+            ?: uiState.discoverResults.firstOrNull())?.let { item ->
+            com.nuvio.tv.ui.screens.home.GridHero(item)
         }
 
         Row(
