@@ -12,12 +12,55 @@ object NativeLampaHomeCatalogs {
 
     // Exact main() order from Lampa's TMDB provider. Home release filtering
     // switches the first source only; it does not change the row identity.
-    private val recipes = LampaCatalogPack.currentFolder().sources
+    private val mainRecipes = LampaCatalogPack.currentFolder().sources
         .filterIsInstance<TmdbCollectionSource>()
         .filterNot { it.filters.catalogFeed == TmdbCatalogFeed.HOME_RELEASES }
 
-    private fun catalogId(source: TmdbCollectionSource): String =
-        "${source.mediaType.value}-${source.filters.catalogFeed!!.name.lowercase(java.util.Locale.ROOT)}"
+    // Exact movie genre IDs and Russian strings extracted from tmdb.js / lang/ru.js.
+    private val movieGenres = listOf(
+        "28" to "Боевик",
+        "12" to "Приключения",
+        "16" to "Мультфильм",
+        "35" to "Комедия",
+        "80" to "Криминал",
+        "99" to "Документальный",
+        "18" to "Драма",
+        "10751" to "Семейный",
+        "14" to "Фэнтези",
+        "36" to "История",
+        "27" to "Ужасы",
+        "10402" to "Музыка",
+        "9648" to "Детектив",
+        "10749" to "Мелодрама",
+        "878" to "Фантастика",
+        "10770" to "Телевизионный фильм",
+        "53" to "Триллер",
+        "10752" to "Военный",
+        "37" to "Вестерн"
+    )
+
+    private val genreRecipes = movieGenres.map { (id, title) ->
+        TmdbCollectionSource(TmdbCollectionSourceType.DISCOVER, title,
+            mediaType = TmdbCollectionMediaType.MOVIE,
+            filters = TmdbCollectionFilters(withGenres = id))
+    }
+
+    private val keywordRecipes = LampaCatalogPack.keywordFolders()
+        .flatMap { it.sources }.filterIsInstance<TmdbCollectionSource>()
+        .filter { it.mediaType == TmdbCollectionMediaType.MOVIE }
+
+    // Lampa shuffles the tail on each visit. Keep a reproducible mixed order
+    // instead, so TV focus and persisted Home ordering are not disrupted.
+    private val recipes = mainRecipes +
+        (genreRecipes + keywordRecipes).shuffled(kotlin.random.Random(0x4C414D50))
+
+    private fun catalogId(source: TmdbCollectionSource): String {
+        val suffix = source.filters.catalogFeed?.name?.lowercase(java.util.Locale.ROOT)
+            ?: source.filters.withGenres?.let { "genre-$it" }
+            ?: source.filters.withKeywords?.let { "keyword-$it" }
+            ?: error("Unknown native recipe")
+        return "${source.mediaType.value}-$suffix"
+    }
 
     fun isNative(baseUrl: String): Boolean = baseUrl == BASE
 
@@ -34,7 +77,7 @@ object NativeLampaHomeCatalogs {
     fun descriptor(collections: List<Collection>, settings: TmdbSettings = TmdbSettings()): Addon? {
         if (collections.none { it.id == LampaCatalogPack.ID }) return null
         return Addon(
-            id = ID, name = "TMDB", version = "1", description = null,
+            id = ID, name = "TMDB", version = "2", description = null,
             logo = null, baseUrl = BASE, types = listOf(ContentType.MOVIE, ContentType.SERIES),
             resources = listOf(AddonResource("catalog", listOf("movie", "series"), null)),
             manifestLanguage = settings.language,

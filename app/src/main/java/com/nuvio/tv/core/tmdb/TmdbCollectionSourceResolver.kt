@@ -135,19 +135,18 @@ class TmdbCollectionSourceResolver @Inject constructor(
         enabled: Boolean
     ): CatalogRow {
         val feed = source.filters.catalogFeed
-        if (!enabled || feed == TmdbCatalogFeed.UPCOMING || feed == TmdbCatalogFeed.NOW_PLAYING) {
-            return resolveDiscover(source, language, page)
-        }
+        val filterReleased = enabled && feed != TmdbCatalogFeed.UPCOMING && feed != TmdbCatalogFeed.NOW_PLAYING
         val today = LocalDate.now()
         var next = page
         repeat(4) { attempt ->
             val raw = resolveDiscover(source, language, next)
             val mediaType = if (source.sourceType == TmdbCollectionSourceType.NETWORK)
                 TmdbCollectionMediaType.TV else source.mediaType
-            val items = homeReleaseFilter.filter(raw.items, mediaType, today, feed == TmdbCatalogFeed.HOME_RELEASES)
+            val items = if (filterReleased) homeReleaseFilter.filter(raw.items, mediaType, today, feed == TmdbCatalogFeed.HOME_RELEASES)
+                else raw.items
             val filtered = raw.copy(items = items)
             if (items.isNotEmpty() || !raw.hasMore || attempt == 3) return filtered
-            next = raw.currentPage + 1
+            next = maxOf(next, raw.currentPage) + 1
         }
         error("Unreachable")
     }
@@ -379,7 +378,7 @@ class TmdbCollectionSourceResolver @Inject constructor(
             ?: error(string(R.string.tmdb_error_discover_no_data))
         val current = body.page ?: page
         val items = body.results.orEmpty().mapNotNull { it.toPreview(source.mediaType) }.distinctBy { it.id }
-        return row(source, current, current < (body.totalPages ?: current) && items.isNotEmpty(), items)
+        return row(source, current, current < (body.totalPages ?: current), items)
     }
 
     private suspend fun resolveDiscover(source: TmdbCollectionSource, language: String, page: Int): CatalogRow {
@@ -462,7 +461,7 @@ class TmdbCollectionSourceResolver @Inject constructor(
         return row(
             source = source.copy(mediaType = mediaType),
             page = response.page ?: page,
-            hasMore = (response.page ?: page) < (response.totalPages ?: page) && items.isNotEmpty(),
+            hasMore = (response.page ?: page) < (response.totalPages ?: page),
             items = items
         )
     }
