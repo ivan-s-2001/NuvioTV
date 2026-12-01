@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lampa_catalog_pack_add">Расширенный каталог</string>
+    <string name="lampa_catalog_pack_added">Каталог добавлен</string>
+    <string name="lampa_catalog_pack_adding">Добавление…</string>
+    <string name="lampa_catalog_pack_retry">Повторить импорт</string>
+</resources>

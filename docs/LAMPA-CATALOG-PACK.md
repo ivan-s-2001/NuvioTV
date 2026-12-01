@@ -1,0 +1,19 @@
+# International catalog pack — Lampa core and addon provenance
+
+Opt-in collection using the existing native TMDB resolver and collection UI. No HomeScreen or media-detail changes. No restriction to Russian content; Russian-language movies and domestic networks are only part of the pack. Catalog titles are Russian by design. Existing profile collections remain intact; no automatic installation or reinstalls.
+
+## Sources and mapping
+
+- [Lampa core tmdb.js](https://github.com/yumata/lampa-source/blob/d5e729f76a37d440aabb2964300da93c3fc67336/src/core/api/sources/tmdb.js): movie and TV genre lists and category() Discover requests; fixed periods start 2000, 2010, 2015 and end at start + 5, plus genre 35 for comedy. The pack groups genres for Nuvio navigation rather than copying the donor visual layout.
+- [Core content_filter/menu.js](https://github.com/yumata/lampa-source/blob/d5e729f76a37d440aabb2964300da93c3fc67336/src/interaction/content_filter/menu.js#L52): ordinary movie/TV exclude genre 16, animation includes genre 16, original-language filters. Date sorting of general movie/TV catalogs is a native extension, not an assertion that the core uses that exact recipe. Date-ordered tabs can contain announced titles according to existing visibility settings.
+- [Podborki p.js](https://github.com/lampaplugins/store/blob/main/p.js), observed blob 2b6db09957040bb443892f36a85c3ac93531aa33: network IDs for Netflix 213, HBO 49, Disney+ 2739, Apple TV+ 2552, Prime 1024, Okko 3871, Kinopoisk 3827, Ivi 3923, Wink 5806, KION 4085, Premier 2452, START 2493, Amediateka 2581 and Nickelodeon 13. Russian CUB movie recipe uses 2023–2026, language ru and excludes animation; Korean CUB TV recipe uses language ko and excludes animation. These two criteria are translated to TMDB, not claimed to have identical ranking/results. Family animation uses genres 10751,16 but deliberately drops donor language restrictions and revenue ordering. Studio Ghibli uses company 10342; Disney animation uses company 2 and genre 16. Anime keyword 210024 uses Discover instead of the donor keyword endpoint. Japanese animated TV combines the core's animation and Japanese-language filters. It is not a complete Shikimori-equivalent anime database.
+- [New Category nc.js](https://github.com/lampame/main/blob/main/nc/nc.js), observed blob 291c36fe6f0a7a1437ca25c704c52f73b6c3c1c8: network rows use discover/tv?with_networks=ID, with first_air_date.desc for the new mode. Native DISCOVER source uses withNetworks to avoid the extra status restriction of Nuvio's NETWORK source. No provider/production ID substitution.
+- [Likhtar](https://github.com/Syvyj/studios_4lampa/blob/9e6e01fe950790ea5d2470f9a447fe307b65afb2/likhtar.js#L53): Netflix science-fiction/fantasy (10765, >=200 votes, rating order), crime (80), Korean original language; HBO high rating (>=8, >=500 votes) and drama excluding 10765; Pixar company 3. TMDB ratings, not IMDb.
+
+## Not implemented yet
+
+Core daily/weekly trending, actual top_rated/upcoming endpoints, rolling 90-day home releases with with_release_type=4|5|6, runtime keyword/person rotation, CUB quality and release data, Shikimori, personal timetable, regional watch-provider catalogs, remaining plugins. These need explicit API capabilities and matching/availability checks rather than invented substitute requests. Network ID validity and live result quality still need checking against TMDB. Network membership is not availability in a country. No streaming provider credentials, CUB accounts or third-party scripts are embedded.
+
+## Acceptance
+
+Unit tests added for deterministic IDs, international scope, source ID namespaces, core date windows, Likhtar thresholds. Run fullDebug compilation, unit tests, import/export regression, repeated installation, profile isolation, and Android TV focus/navigation and live result checks before merge. This change is not a claim of passing build or live testing.

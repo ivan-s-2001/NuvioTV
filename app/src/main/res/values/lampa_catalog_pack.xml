@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lampa_catalog_pack_add">Expanded catalogs</string>
+    <string name="lampa_catalog_pack_added">Catalogs added</string>
+    <string name="lampa_catalog_pack_adding">Adding catalogs…</string>
+    <string name="lampa_catalog_pack_retry">Retry catalog import</string>
+</resources>

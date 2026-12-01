@@ -80,6 +80,19 @@ class CollectionsDataStore @Inject constructor(
         }
     }
 
+    /** Atomically add a built-in catalog without replacing user collections. */
+    suspend fun addCollectionIfAbsent(collection: Collection): Boolean {
+        var added = false
+        store().edit { prefs ->
+            val current = parseCollections(prefs[collectionsKey])
+            if (current.none { it.id == collection.id }) {
+                prefs[collectionsKey] = gson.toJson((current + collection).map { it.toSerializable() })
+                added = true
+            }
+        }
+        return added
+    }
+
     suspend fun updateCollection(collection: Collection) {
         store().edit { prefs ->
             val current = parseCollections(prefs[collectionsKey]).toMutableList()
