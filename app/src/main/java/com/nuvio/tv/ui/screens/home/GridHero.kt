@@ -1,6 +1,8 @@
 package com.nuvio.tv.ui.screens.home
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,11 +23,11 @@ import com.nuvio.tv.ui.util.formatHeroRuntime
 import com.nuvio.tv.ui.util.heroRating
 
 @Composable
-internal fun GridHero(item: MetaPreview, modifier: Modifier = Modifier) {
+internal fun GridHero(item: MetaPreview, modifier: Modifier = Modifier, compact: Boolean = false) {
     val preview = HeroPreview(
         title = item.name,
         logo = item.logo,
-        description = item.description,
+        description = if (compact) null else item.description,
         contentTypeText = null,
         isSeries = item.apiType.lowercase() in setOf("series", "tv"),
         yearText = item.releaseInfo,
@@ -38,7 +40,8 @@ internal fun GridHero(item: MetaPreview, modifier: Modifier = Modifier) {
         imageUrl = item.backdropUrl ?: item.poster
     )
     BoxWithConstraints(modifier.fillMaxWidth()) {
-    val heroHeight = (maxWidth * 0.25f).coerceIn(140.dp, 220.dp)
+    val expandedHeight = (maxWidth * 0.25f).coerceIn(140.dp, 220.dp)
+    val heroHeight by animateDpAsState(if (compact) 112.dp else expandedHeight, label = "gridHeroHeight")
     Box(Modifier.fillMaxWidth().height(heroHeight)) {
         Crossfade(targetState = preview.backdrop, modifier = Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.72f).fillMaxHeight()) { url ->
             AsyncImage(model = url, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
