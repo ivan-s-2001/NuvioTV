@@ -510,6 +510,8 @@ private fun HeroTitleContent(
         val secondaryHighlightText = secondaryMeta.highlightText
         val ageRatingBadge = secondaryMeta.ageRating
         val statusBadge = secondaryMeta.status
+        val statusAccent = com.nuvio.tv.ui.util.tvStatusAccentArgb(preview.statusText, preview.isSeries)
+            ?.let { Color(it) } ?: NuvioTheme.colors.TextPrimary
         val secondaryDetails = secondaryMeta.details
         val hasSecondaryBadge = ageRatingBadge != null || statusBadge != null
         val hasImdbRatingForLayout = !preview.imdbText.isNullOrBlank()
@@ -630,7 +632,8 @@ private fun HeroTitleContent(
                         leftText = ageRatingBadge,
                         rightText = statusBadge,
                         textStyle = labelMedium,
-                        contentColor = NuvioTheme.colors.TextPrimary
+                        contentColor = NuvioTheme.colors.TextPrimary,
+                        statusColor = statusAccent
                     )
                 } else {
                     ageRatingBadge?.let { badge ->
@@ -644,7 +647,7 @@ private fun HeroTitleContent(
                         HeroMetaBadge(
                             text = badge,
                             textStyle = labelMedium,
-                            contentColor = NuvioTheme.colors.TextPrimary
+                            contentColor = statusAccent
                         )
                     }
                 }
@@ -749,7 +752,8 @@ private fun HeroCombinedMetaBadge(
     leftText: String,
     rightText: String,
     textStyle: androidx.compose.ui.text.TextStyle,
-    contentColor: Color
+    contentColor: Color,
+    statusColor: Color = contentColor
 ) {
     val dividerColor = contentColor.copy(alpha = 0.55f)
     Row(
@@ -780,7 +784,7 @@ private fun HeroCombinedMetaBadge(
         Text(
             text = rightText,
             style = semiBoldStyle,
-            color = contentColor,
+            color = statusColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

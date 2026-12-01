@@ -12,8 +12,8 @@ internal fun HomeUiState.displayUpcomingItems(): List<ContinueWatchingItem> {
     val scheduled = libraryUpcomingItems.filter { item ->
         val info = item.info
         info.contentId !in existingIds &&
-            (info.scheduleTmdbId?.let { "tmdb:$it" } !in existingIds) &&
-            (info.scheduleImdbId !in existingIds)
+            (info.scheduleTmdbId?.let { "tmdb:$it" in existingIds } != true) &&
+            (info.scheduleImdbId?.let { it in existingIds } != true)
     }
     return (upcomingItems + scheduled).sortedBy {
         (it as? ContinueWatchingItem.NextUp)?.info?.releaseTimestamp ?: Long.MAX_VALUE

@@ -721,6 +721,8 @@ private fun MetaInfoRow(
             else -> meta.status?.trim()?.takeIf { it.isNotBlank() }?.uppercase()
         }
     }
+    val statusAccent = com.nuvio.tv.ui.util.tvStatusAccentArgb(meta.status, isSeries)
+        ?.let { Color(it) } ?: NuvioTheme.colors.TextPrimary
     Log.d("HeroBadge", "name=${meta.name} ageRating=${meta.ageRating} status=${meta.status} ageRatingBadge=$ageRatingBadge statusBadge=$statusBadge")
     val secondaryItems = remember(runtimeText, meta.country, meta.language) {
         buildList<String> {
@@ -813,7 +815,7 @@ private fun MetaInfoRow(
                         leftText = ageRatingBadge,
                         leftColor = NuvioTheme.colors.TextSecondary,
                         rightText = statusBadge,
-                        rightColor = NuvioTheme.colors.TextPrimary
+                        rightColor = statusAccent
                     )
                 } else {
                     ageRatingBadge?.let { badge ->
@@ -822,7 +824,7 @@ private fun MetaInfoRow(
                     statusBadge?.let { badge ->
                         HeroMetaBadge(
                             text = badge,
-                            contentColor = NuvioTheme.colors.TextPrimary
+                            contentColor = statusAccent
                         )
                     }
                 }
