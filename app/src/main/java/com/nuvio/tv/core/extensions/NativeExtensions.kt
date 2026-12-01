@@ -3,6 +3,7 @@ package com.nuvio.tv.core.extensions
 import com.nuvio.tv.core.addons.EmbeddedAddonInterceptor
 import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.model.Meta
 
 internal object UltimateHomeExtension : HomeOrderExtension {
     override val descriptor = ExtensionDescriptor(
@@ -13,11 +14,18 @@ internal object UltimateHomeExtension : HomeOrderExtension {
         EmbeddedAddonInterceptor.suggestHomeOrder(keys)
 }
 
-internal object UltimateArtworkExtension : CatalogCardExtension {
+internal object UltimateArtworkExtension : CatalogCardExtension, DetailMetadataExtension {
     override val descriptor = ExtensionDescriptor(
         id = "ultimate.artwork", name = "Ultimate · Оформление карточек",
-        capabilities = setOf(ExtensionCapability.CATALOG_CARD)
+        capabilities = setOf(ExtensionCapability.CATALOG_CARD, ExtensionCapability.DETAIL_METADATA)
     )
+
+    override fun decorateDetail(sourceAddonUrl: String, meta: Meta): CardArtworkPatch? {
+        if (!EmbeddedAddonInterceptor.isEmbeddedUrl(sourceAddonUrl)) return null
+        if (!meta.landscapePoster.isNullOrBlank()) return null
+        return meta.background?.takeIf { it.startsWith("https://image.tmdb.org/") }
+            ?.let { CardArtworkPatch(landscapePoster = it) }
+    }
 
     override fun decorate(row: CatalogRow, card: MetaPreview): CardArtworkPatch? {
         if (!EmbeddedAddonInterceptor.isEmbeddedUrl(row.addonBaseUrl)) return null
