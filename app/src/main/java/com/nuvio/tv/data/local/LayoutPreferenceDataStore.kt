@@ -962,9 +962,21 @@ class LayoutPreferenceDataStore @Inject constructor(
 
         store().edit { prefs ->
             val local = readHomeCatalogSettingsState(prefs)
-            val orderKeys = remoteOrderKeys.withLocalServerKeys(local.orderKeys)
-            val disabledKeys = remoteDisabledKeys + local.disabledKeys.filter(ServerCatalog::isServerKey)
-            val titles = remoteTitles + local.customTitles.filterKeys(ServerCatalog::isServerKey)
+            val remoteKeys = remoteOrderKeys.toSet()
+            // A dynamic actor can be absent while the popular-people request is pending.
+            // Keep its local preferences unless the incoming payload explicitly knows it.
+            val nativePrefix = homeCatalogKey(com.nuvio.tv.core.tmdb.LampaNativeHome.ID, "movie", "person-")
+            val seriesPrefix = homeCatalogKey(com.nuvio.tv.core.tmdb.LampaNativeHome.ID, "series", "person-")
+            fun preserveNative(key: String): Boolean =
+                key !in remoteKeys && (key.startsWith(nativePrefix) || key.startsWith(seriesPrefix))
+            val orderKeys = (remoteOrderKeys.withLocalServerKeys(local.orderKeys) +
+                local.orderKeys.filter(::preserveNative)).distinct()
+            val disabledKeys = remoteDisabledKeys + local.disabledKeys.filter {
+                ServerCatalog.isServerKey(it) || preserveNative(it)
+            }
+            val titles = remoteTitles + local.customTitles.filterKeys {
+                ServerCatalog.isServerKey(it) || preserveNative(it)
+            }
             prefs[hideUnreleasedContentKey] = payload.hideUnreleasedContent
             if (orderKeys.isNotEmpty()) {
                 prefs[homeCatalogOrderKeysKey] = gson.toJson(orderKeys)
