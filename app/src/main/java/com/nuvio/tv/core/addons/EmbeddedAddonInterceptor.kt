@@ -1,6 +1,5 @@
 package com.nuvio.tv.core.addons
 
-import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.nuvio.tv.BuildConfig
@@ -45,9 +44,9 @@ class EmbeddedAddonInterceptor(
     private data class Recipe(
         val group: String, val type: String, val id: String, val name: String,
         val endpoint: String, val filters: Map<String, String> = emptyMap(),
-        val home: Boolean = true, val search: Boolean = false
+        val home: Boolean = true, val search: Boolean = false, val keyword: String? = null
     )
-    private val gson = Gson()
+    private val gson = com.google.gson.GsonBuilder().serializeNulls().create()
     private data class CacheEntry(val value: JsonObject, val expires: Long)
     private val cache = object : LinkedHashMap<String, CacheEntry>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CacheEntry>?) =
@@ -58,8 +57,8 @@ class EmbeddedAddonInterceptor(
         val date = today()
         fun addRow(group: String, type: String, id: String, name: String,
                    endpoint: String, filters: Map<String, String> = emptyMap(),
-                   home: Boolean = true, search: Boolean = false) {
-            add(Recipe(group, type, id, name, endpoint, filters, home, search))
+                   home: Boolean = true, search: Boolean = false, keyword: String? = null) {
+            add(Recipe(group, type, id, name, endpoint, filters, home, search, keyword))
         }
         for (type in listOf("movie", "series")) {
             val tm = if (type == "movie") "movie" else "tv"
@@ -73,6 +72,28 @@ class EmbeddedAddonInterceptor(
             addRow("discovery", type, "recent", "Новинки · $suffix", "discover/$tm",
                 released + ("$dateField.gte" to date.minusDays(90).toString()))
             addRow("discovery", type, "search", "Поиск · $suffix", "search/$tm", home = false, search = true)
+            addRow("collections", type, "last-year", "Лучшее за прошлый год · $suffix", "discover/$tm",
+                released + mapOf("$dateField.gte" to "${date.year - 1}-01-01",
+                    "$dateField.lte" to "${date.year - 1}-12-31", "vote_count.gte" to "100",
+                    "sort_by" to "vote_average.desc"), home = false)
+            addRow("collections", type, "acclaimed", "Высокие оценки · $suffix", "discover/$tm",
+                released + mapOf("vote_average.gte" to "8", "vote_count.gte" to "300",
+                    "sort_by" to "vote_average.desc"), home = false)
+            for ((lang, label) in listOf("ko" to "Корейские", "fr" to "Французские",
+                "es" to "Испаноязычные", "de" to "Немецкоязычные", "hi" to "На хинди",
+                "zh" to "Китайскоязычные", "tr" to "Турецкие", "ja" to "Японские")) {
+                addRow("collections", type, "language-$lang", "$label $suffix", "discover/$tm",
+                    released + ("with_original_language" to lang), home = false)
+            }
+            for ((keyword, label) in listOf("time travel" to "Путешествия во времени",
+                "post-apocalyptic future" to "Постапокалипсис", "space travel" to "Космические путешествия",
+                "superhero" to "Супергерои", "based on novel or book" to "По книгам",
+                "based on true story" to "На реальных событиях", "heist" to "Ограбления",
+                "artificial intelligence" to "Искусственный интеллект")) {
+                addRow("collections", type, "theme-" + keyword.replace(' ', '-'), "$label · $suffix",
+                    "discover/$tm", released + ("vote_count.gte" to "20"),
+                    home = false, keyword = keyword)
+            }
             addRow("collections", type, "russian", "Российские $suffix", "discover/$tm",
                 released + ("with_original_language" to "ru"))
             addRow("collections", type, "hidden-gems", "Скрытые жемчужины · $suffix", "discover/$tm",
@@ -82,12 +103,12 @@ class EmbeddedAddonInterceptor(
                 released + mapOf("$dateField.gte" to date.minusYears(7).toString(),
                     "$dateField.lte" to date.minusYears(2).toString(), "vote_average.gte" to "7"))
             for ((id, name) in listOf(35 to "Комедии", 18 to "Драмы", 80 to "Криминал",
-                16 to "Анимация", 9648 to "Детективы", 99 to "Документальные")) {
+                16 to "Анимация", 9648 to "Детективы", 99 to "Документальные", 10751 to "Семейные")) {
                 addRow("collections", type, "genre-$id", "$name · $suffix", "discover/$tm",
                     released + ("with_genres" to id.toString()), home = false)
             }
-            val extraGenres = if (type == "movie") listOf(28 to "Боевики", 27 to "Ужасы", 878 to "Фантастика", 53 to "Триллеры")
-                else listOf(10759 to "Приключения", 10765 to "Фантастика и фэнтези")
+            val extraGenres = if (type == "movie") listOf(28 to "Боевики", 27 to "Ужасы", 878 to "Фантастика", 53 to "Триллеры", 12 to "Приключения", 14 to "Фэнтези", 36 to "Исторические", 10402 to "Музыка", 10749 to "Мелодрамы", 10752 to "Военные", 37 to "Вестерны")
+                else listOf(10759 to "Приключения", 10765 to "Фантастика и фэнтези", 10768 to "Война и политика", 37 to "Вестерны", 10764 to "Реалити-шоу")
             for ((id, name) in extraGenres) {
                 addRow("collections", type, "genre-$id", "$name · $suffix", "discover/$tm",
                     released + ("with_genres" to id.toString()), home = false)
@@ -174,7 +195,7 @@ class EmbeddedAddonInterceptor(
         if (group == "discovery") resources.add(mapOf("name" to "meta",
             "types" to listOf("movie", "series"), "idPrefixes" to listOf("tmdb:")))
         return mapOf(
-            "id" to "local.nuvio.ultimate.$group", "version" to "0.1.0", "name" to "Ultimate · $name",
+            "id" to "local.nuvio.ultimate.$group", "version" to "0.2.0", "name" to "Ultimate · $name",
             "description" to "Динамические каталоги TMDB, встроенные в Nuvio. Без внешнего сервера.",
             "language" to "ru", "types" to listOf("movie", "series"), "resources" to resources,
             "catalogs" to recipes().filter { it.group == group }.map { row ->
@@ -189,9 +210,18 @@ class EmbeddedAddonInterceptor(
     private fun catalog(row: Recipe, skip: Int, search: String): Map<String, Any> {
         if (skip >= PAGE_SIZE * 500 || (row.search && search.isBlank()))
             return mapOf("metas" to emptyList<Any>())
-        val params = row.filters + ("page" to (skip / PAGE_SIZE + 1).toString()) +
+        val keywordFilters = row.keyword?.let { keyword ->
+            val matches = tmdb("search/keyword", mapOf("query" to keyword))
+                .getAsJsonArray("results")?.filter { it.isJsonObject }.orEmpty()
+            val id = matches.firstOrNull { it.asJsonObject.string("name").equals(keyword, ignoreCase = true) }
+                ?.asJsonObject?.string("id") ?: return mapOf("metas" to emptyList<Any>())
+            mapOf("with_keywords" to id)
+        }.orEmpty()
+        val params = row.filters + keywordFilters + ("page" to (skip / PAGE_SIZE + 1).toString()) +
             if (row.search) mapOf("query" to search.take(200)) else emptyMap()
         val data = tmdb(row.endpoint, params + ("include_adult" to "false"))
+        if ((data.string("total_pages")?.toIntOrNull() ?: 500) < skip / PAGE_SIZE + 1)
+            return mapOf("metas" to emptyList<Any>())
         val list = data.getAsJsonArray("results")?.map { element ->
             val item = element.takeIf { it.isJsonObject }?.asJsonObject
             if (item == null || item.string("adult") == "true") null else preview(item, row.type)
