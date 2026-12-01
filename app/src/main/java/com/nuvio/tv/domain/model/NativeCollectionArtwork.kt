@@ -23,7 +23,8 @@ internal object NativeCollectionArtwork {
                     ?: return@mapNotNull null
                 recipe.copy(title = "") to row.items
             }
-            .toMap()
+            .groupBy({ it.first }, { it.second })
+            .mapValues { (_, batches) -> batches.flatten() }
         val previousById = previous?.takeIf { it.id == collection.id }?.folders.orEmpty().associateBy { it.id }
         val usedCovers = collection.folders.mapNotNull { folder ->
             folder.coverImageUrl?.takeIf { it.isNotBlank() && !folder.generatedCover }
