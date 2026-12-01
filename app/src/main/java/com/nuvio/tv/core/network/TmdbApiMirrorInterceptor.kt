@@ -6,12 +6,10 @@ import okhttp3.Response
 import java.io.IOException
 
 /** A configured gateway must supply its own upstream TMDB credentials. */
-class TmdbApiMirrorInterceptor(private val gateway: () -> HttpUrl?) : Interceptor {
+class TmdbApiMirrorInterceptor(private val gateways: List<HttpUrl>) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val base = gateway()
-        if (base == null || !base.isHttps || base.username.isNotEmpty() ||
-            base.password.isNotEmpty() || base.query != null ||
+        if (gateways.isEmpty() ||
             request.method != "GET" || request.url.host != "api.themoviedb.org" ||
             !request.url.encodedPath.startsWith("/3/")) return chain.proceed(request)
 
@@ -31,14 +29,27 @@ class TmdbApiMirrorInterceptor(private val gateway: () -> HttpUrl?) : Intercepto
             if (chain.call().isCanceled()) throw e
         }
         if (chain.call().isCanceled()) throw IOException("Canceled")
-        val url = base.newBuilder().apply {
+        var failure: IOException? = null
+        for ((index, base) in gateways.withIndex()) {
+            if (chain.call().isCanceled()) throw IOException("Canceled")
+            if (!base.isHttps || base.username.isNotEmpty() || base.password.isNotEmpty() || base.query != null) continue
+            val url = base.newBuilder().apply {
             path.forEach { addPathSegment(it) }
             for (name in request.url.queryParameterNames) {
                 if (name.lowercase() in setOf("api_key", "email")) continue
                 request.url.queryParameterValues(name).forEach { addQueryParameter(name, it) }
             }
         }.build()
-        return chain.proceed(okhttp3.Request.Builder().url(url)
-            .header("Accept", "application/json").get().build())
+            try {
+                val response = chain.proceed(okhttp3.Request.Builder().url(url)
+                    .header("Accept", "application/json").get().build())
+                if (response.isSuccessful || index == gateways.lastIndex) return response
+                response.close()
+            } catch (e: IOException) {
+                if (chain.call().isCanceled()) throw e
+                failure = e
+            }
+        }
+        throw failure ?: IOException("TMDB API routes unavailable")
     }
 }
