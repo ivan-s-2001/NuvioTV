@@ -48,7 +48,7 @@ internal fun HomeViewModel.observeLibraryTimetable() {
                     .sortedByDescending { it.listedAt }.distinctBy { it.id }.take(30),
                     settings.language, today.first, today.second)
             }
-        }.collectLatest { input ->
+        }.distinctUntilChanged().collectLatest { input ->
             if (profileManager.activeProfileId.value != input.profile) return@collectLatest
             val validIds = input.entries.map { it.id }.toSet()
             _uiState.update { state -> state.copy(libraryUpcomingItems =
