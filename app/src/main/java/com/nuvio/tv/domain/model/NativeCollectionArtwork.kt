@@ -25,7 +25,9 @@ internal object NativeCollectionArtwork {
             }
             .toMap()
         val previousById = previous?.takeIf { it.id == collection.id }?.folders.orEmpty().associateBy { it.id }
-        val usedCovers = mutableSetOf<String>()
+        val usedCovers = collection.folders.mapNotNull { folder ->
+            folder.coverImageUrl?.takeIf { it.isNotBlank() && !folder.generatedCover }
+        }.toMutableSet()
         val folders = collection.folders.map { folder ->
             if (!folder.coverImageUrl.isNullOrBlank() || !folder.coverEmoji.isNullOrBlank() ||
                 !folder.heroBackdropUrl.isNullOrBlank() || !folder.heroVideoUrl.isNullOrBlank() ||
