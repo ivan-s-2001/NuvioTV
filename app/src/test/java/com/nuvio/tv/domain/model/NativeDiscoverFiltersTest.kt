@@ -6,6 +6,32 @@ import java.time.LocalDate
 
 class NativeDiscoverFiltersTest {
     @Test
+    fun `global browse exposes two technical endpoints and five user content types`() {
+        assertEquals(setOf("movie-all", "tv-all"),
+            NativeLampaHomeCatalogs.unifiedDiscoverDescriptor().catalogs.map { it.id }.toSet())
+        for (kind in NativeDiscoverKind.entries) {
+            val id = if (kind.media == TmdbCollectionMediaType.TV) "tv-all" else "movie-all"
+            val source = NativeLampaHomeCatalogs.source(id, kind.apiType, false, kind = kind)!!
+            when (kind) {
+                NativeDiscoverKind.MOVIES, NativeDiscoverKind.SERIES ->
+                    assertEquals("16", source.filters.withoutGenres)
+                NativeDiscoverKind.ANIMATED_MOVIES, NativeDiscoverKind.ANIMATED_SERIES ->
+                    assertEquals("16", source.filters.withGenres)
+                NativeDiscoverKind.ANIME -> {
+                    assertEquals("16", source.filters.withGenres)
+                    assertEquals("ja", source.filters.withOriginalLanguage)
+                }
+            }
+        }
+        val source = NativeLampaHomeCatalogs.source("tv-all", "series", false,
+            filters = NativeDiscoverFilters(network = "213", genres = setOf("18")),
+            kind = NativeDiscoverKind.SERIES)!!
+        assertEquals("213", source.filters.withNetworks)
+        assertEquals("18", source.filters.withGenres)
+        assertEquals("16", source.filters.withoutGenres)
+    }
+
+    @Test
     fun `filters preserve network and sort and use donor AND genre OR language syntax`() {
         val selected = NativeDiscoverFilters(genres = setOf("18","80"), languages = setOf("en","zh|cn"),
             year = NativeDiscoverOptions.years().first(), rating = "6-8", country = "US")

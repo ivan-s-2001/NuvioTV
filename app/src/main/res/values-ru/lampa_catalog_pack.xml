@@ -19,4 +19,10 @@
     <string name="lampa_filter_country">Страна производства</string>
     <string name="lampa_filter_reset">Сбросить фильтры</string>
     <string name="lampa_filter_next_page">Следующая страница</string>
+    <string name="lampa_kind_movies">Фильмы</string>
+    <string name="lampa_kind_series">Сериалы</string>
+    <string name="lampa_kind_animated_movies">Мультфильмы</string>
+    <string name="lampa_kind_animated_series">Мультсериалы</string>
+    <string name="lampa_kind_anime">Аниме</string>
+    <string name="lampa_filter_platform">Платформа</string>
 </resources>

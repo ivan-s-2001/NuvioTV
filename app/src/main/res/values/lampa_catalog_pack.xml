@@ -19,4 +19,10 @@
     <string name="lampa_filter_country">Country</string>
     <string name="lampa_filter_reset">Clear filters</string>
     <string name="lampa_filter_next_page">Load next page</string>
+    <string name="lampa_kind_movies">Movies</string>
+    <string name="lampa_kind_series">Series</string>
+    <string name="lampa_kind_animated_movies">Animated films</string>
+    <string name="lampa_kind_animated_series">Animated series</string>
+    <string name="lampa_kind_anime">Anime</string>
+    <string name="lampa_filter_platform">Platform</string>
 </resources>

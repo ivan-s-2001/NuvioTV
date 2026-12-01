@@ -55,7 +55,8 @@ class CatalogRepositoryImpl @Inject constructor(
             val provider = com.nuvio.tv.domain.model.NativeLampaHomeCatalogs
             val settings = tmdbSettingsDataStore.settings.first()
             val source = provider.source(catalogId, type, settings.onlyHomeReleasedCatalogs, extraArgs["genre"],
-                com.nuvio.tv.domain.model.NativeDiscoverFilters.fromArgs(extraArgs))
+                com.nuvio.tv.domain.model.NativeDiscoverFilters.fromArgs(extraArgs),
+                extraArgs["native_kind"]?.let { name -> com.nuvio.tv.domain.model.NativeDiscoverKind.entries.firstOrNull { it.name == name } })
             if (addonId != provider.ID || source == null || skip < 0 || skip % provider.PAGE_SIZE != 0) {
                 emit(NetworkResult.Error(context.getString(com.nuvio.tv.R.string.tmdb_error_load_source)))
                 return@flow

@@ -121,14 +121,14 @@ object NativeLampaHomeCatalogs {
     fun isNative(baseUrl: String): Boolean = baseUrl == BASE
 
     fun source(id: String, type: String, onlyHomeReleased: Boolean, genre: String? = null,
-        filters: NativeDiscoverFilters = NativeDiscoverFilters()): TmdbCollectionSource? {
+        filters: NativeDiscoverFilters = NativeDiscoverFilters(), kind: NativeDiscoverKind? = null): TmdbCollectionSource? {
         val recipe = (recipes + browseRecipes).firstOrNull {
             val expected = if (it.mediaType == TmdbCollectionMediaType.TV) ContentType.SERIES else ContentType.MOVIE
             catalogId(it) == id && ContentType.fromString(type) == expected
         } ?: return null
-        if (!filters.isEmpty) {
-            if (genre != null) return null
-            return NativeDiscoverOptions.apply(recipe, filters)
+        if (!filters.isEmpty || kind != null) {
+            if (genre != null || (kind != null && !id.endsWith("-all"))) return null
+            return NativeDiscoverOptions.apply(recipe, filters, kind)
         }
         if (genre != null) {
             if (!supportsGenre(recipe)) return null
@@ -144,7 +144,15 @@ object NativeLampaHomeCatalogs {
     private fun supportsGenre(source: TmdbCollectionSource): Boolean =
         source.filters.catalogFeed == null && source.filters.withGenres == null
 
-    /** Same local provider, a different catalog listing for Discover. */
+    fun networkOptions(): Map<String, String> = networkRecipes.filter { it.sortBy == TmdbCollectionSort.POPULAR_DESC.value }
+        .associate { it.filters.withNetworks!! to it.title }
+
+    /** Global browsing uses only the two base endpoints, never a catalog picker. */
+    fun unifiedDiscoverDescriptor(): Addon = discoverDescriptor().let { addon ->
+        addon.copy(catalogs = addon.catalogs.filter { it.id == "movie-all" || it.id == "tv-all" })
+    }
+
+    /** Internal recipes for direct deep links and compatibility. */
     fun discoverDescriptor(): Addon = descriptor().copy(catalogs = browseRecipes.map { source ->
         val type = if (source.mediaType == TmdbCollectionMediaType.TV) ContentType.SERIES else ContentType.MOVIE
         val extras = buildList {

@@ -929,15 +929,9 @@ class SearchViewModel @Inject constructor(
     private suspend fun loadDiscoverCatalogs() {
         if (_uiState.value.discoverLocation == DiscoverLocation.OFF) return
         _uiState.update { it.copy(discoverLoading = true) }
-        val addons = try {
-            searchAddons()
-        } catch (_: Exception) {
-            _uiState.update { it.copy(discoverInitialized = true, discoverLoading = false) }
-            return
-        }
-
-        val native = com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.discoverDescriptor()
-        val discoverCatalogs = (addons.filterNot { it.id == native.id } + native).flatMap { addon ->
+        // Global browsing is independent of installed playback/search addons.
+        val native = com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.unifiedDiscoverDescriptor()
+        val discoverCatalogs = listOf(native).flatMap { addon ->
             addon.catalogs
                 .filter { catalog ->
                     !(catalog.supportsExtra("search") &&
@@ -973,9 +967,9 @@ class SearchViewModel @Inject constructor(
 
         _uiState.update {
             it.copy(
-                installedAddons = addons,
                 discoverCatalogs = discoverCatalogs,
                 selectedDiscoverType = selectedType,
+                nativeDiscoverKind = if (selectedType == "series") com.nuvio.tv.domain.model.NativeDiscoverKind.SERIES else com.nuvio.tv.domain.model.NativeDiscoverKind.MOVIES,
                 selectedDiscoverCatalogKey = selectedCatalog?.key,
                 selectedDiscoverGenre = selectedGenre,
                 nativeDiscoverFilters = com.nuvio.tv.domain.model.NativeDiscoverFilters(),
@@ -996,16 +990,19 @@ class SearchViewModel @Inject constructor(
     }
 
     private fun selectDiscoverType(type: String) {
+        val kind = com.nuvio.tv.domain.model.NativeDiscoverKind.entries.firstOrNull { it.name == type }
+            ?: if (type == "series") com.nuvio.tv.domain.model.NativeDiscoverKind.SERIES else com.nuvio.tv.domain.model.NativeDiscoverKind.MOVIES
         val catalogs = _uiState.value.discoverCatalogs
         val selectedCatalog = pickDiscoverCatalog(
             catalogs = catalogs,
-            selectedType = type,
+            selectedType = kind.apiType,
             preferredKey = _uiState.value.selectedDiscoverCatalogKey
         )
         val selectedGenre: String? = null
         _uiState.update {
             it.copy(
-                selectedDiscoverType = type,
+                selectedDiscoverType = kind.apiType,
+                nativeDiscoverKind = kind,
                 selectedDiscoverCatalogKey = selectedCatalog?.key,
                 selectedDiscoverGenre = selectedGenre,
                 nativeDiscoverFilters = com.nuvio.tv.domain.model.NativeDiscoverFilters(),
@@ -1124,7 +1121,10 @@ class SearchViewModel @Inject constructor(
             val skip = if (currentPage <= 1) 0 else (currentPage - 1) * selectedCatalog.skipStep
             val visibleCountBeforeRequest = state.discoverResults.size
             val extraArgs = buildMap<String, String> {
-                if (nativeCatalog) putAll(state.nativeDiscoverFilters.toArgs())
+                if (nativeCatalog) {
+                    putAll(state.nativeDiscoverFilters.toArgs())
+                    put("native_kind", state.nativeDiscoverKind.name)
+                }
                 else state.selectedDiscoverGenre?.takeIf { it.isNotBlank() }?.let { put("genre", it) }
             }
 

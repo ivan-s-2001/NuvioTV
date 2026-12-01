@@ -3,15 +3,25 @@ package com.nuvio.tv.domain.model
 import java.time.LocalDate
 import java.util.Locale
 
+/** User-facing content types, independent of the internal TMDB endpoint. */
+enum class NativeDiscoverKind(val apiType: String, val media: TmdbCollectionMediaType) {
+    MOVIES("movie", TmdbCollectionMediaType.MOVIE),
+    SERIES("series", TmdbCollectionMediaType.TV),
+    ANIMATED_MOVIES("movie", TmdbCollectionMediaType.MOVIE),
+    ANIMATED_SERIES("series", TmdbCollectionMediaType.TV),
+    ANIME("series", TmdbCollectionMediaType.TV)
+}
+
 data class NativeDiscoverFilters(
     val genres: Set<String> = emptySet(),
     val languages: Set<String> = emptySet(),
     val year: String? = null,
     val rating: String? = null,
-    val country: String? = null
+    val country: String? = null,
+    val network: String? = null
 ) {
     val isEmpty: Boolean get() = genres.isEmpty() && languages.isEmpty() &&
-        year == null && rating == null && country == null
+        year == null && rating == null && country == null && network == null
 
     fun toArgs(): Map<String, String> = buildMap {
         if (genres.isNotEmpty()) put("native_genres", genres.sorted().joinToString(","))
@@ -19,13 +29,15 @@ data class NativeDiscoverFilters(
         year?.let { put("native_year", it) }
         rating?.let { put("native_rating", it) }
         country?.let { put("native_country", it) }
+        network?.let { put("native_network", it) }
     }
 
     companion object {
         fun fromArgs(args: Map<String, String>) = NativeDiscoverFilters(
             genres = args["native_genres"]?.split(",")?.filter { it.isNotBlank() }?.toSet().orEmpty(),
             languages = args["native_languages"]?.split(",")?.filter { it.isNotBlank() }?.toSet().orEmpty(),
-            year = args["native_year"], rating = args["native_rating"], country = args["native_country"]
+            year = args["native_year"], rating = args["native_rating"], country = args["native_country"],
+            network = args["native_network"]
         )
     }
 }
@@ -120,27 +132,40 @@ object NativeDiscoverOptions {
     val countries: Set<String> = Locale.getISOCountries().toSet()
     fun countryLabel(code: String): String = Locale("", code).getDisplayCountry(Locale.forLanguageTag("ru"))
 
-    fun apply(base: TmdbCollectionSource, selected: NativeDiscoverFilters): TmdbCollectionSource? {
-        if (selected.isEmpty) return base
+    fun apply(base: TmdbCollectionSource, selected: NativeDiscoverFilters, kind: NativeDiscoverKind? = null): TmdbCollectionSource? {
+        if (kind == null && selected.isEmpty) return base
+        if (kind != null && kind.media != base.mediaType) return null
         if (base.filters.catalogFeed != null || base.filters.withGenres != null) return null
         val allowedGenres = NativeLampaHomeCatalogs.genreOptions(base.mediaType).keys
         if (!allowedGenres.containsAll(selected.genres) || !languages.keys.containsAll(selected.languages) ||
             selected.rating?.let { it !in ratings } == true ||
             selected.country?.let { it !in countries } == true ||
             selected.year?.let { it !in years() } == true) return null
+        if (selected.network != null && (base.mediaType != TmdbCollectionMediaType.TV ||
+            selected.network !in NativeLampaHomeCatalogs.networkOptions().keys ||
+            (base.filters.withNetworks != null && base.filters.withNetworks != selected.network))) return null
+        val ordinary = kind == NativeDiscoverKind.MOVIES || kind == NativeDiscoverKind.SERIES
+        if (ordinary && "16" in selected.genres) return null
+        val genres = if (kind == NativeDiscoverKind.ANIMATED_MOVIES ||
+            kind == NativeDiscoverKind.ANIMATED_SERIES || kind == NativeDiscoverKind.ANIME)
+            selected.genres + "16" else selected.genres
+        val originalLanguages = if (kind == NativeDiscoverKind.ANIME) listOf("ja")
+            else selected.languages.flatMap { it.split("|") }.distinct().sorted()
         val f = base.filters
         val years = selected.year?.split(":")
         val rating = selected.rating?.split("-")
         return base.copy(filters = f.copy(
-            withGenres = selected.genres.sorted().joinToString(",").takeIf { it.isNotBlank() } ?: f.withGenres,
-            withOriginalLanguage = selected.languages.flatMap { it.split("|") }.distinct().sorted()
+            withGenres = genres.sorted().joinToString(",").takeIf { it.isNotBlank() } ?: f.withGenres,
+            withoutGenres = if (ordinary) listOfNotNull(f.withoutGenres, "16").flatMap { it.split(",") }.distinct().joinToString(",") else f.withoutGenres,
+            withOriginalLanguage = originalLanguages
                 .joinToString("|").takeIf { it.isNotBlank() } ?: f.withOriginalLanguage,
             year = years?.singleOrNull()?.toInt() ?: f.year,
             releaseDateGte = if (years?.size == 2) "${years[0]}-01-01" else f.releaseDateGte,
             releaseDateLte = if (years?.size == 2) "${years[1]}-12-31" else f.releaseDateLte,
             voteAverageGte = rating?.firstOrNull()?.toDouble() ?: f.voteAverageGte,
             voteAverageLte = rating?.getOrNull(1)?.toDouble() ?: f.voteAverageLte,
-            withOriginCountry = selected.country ?: f.withOriginCountry
+            withOriginCountry = selected.country ?: f.withOriginCountry,
+            withNetworks = selected.network ?: f.withNetworks
         ))
     }
 }
