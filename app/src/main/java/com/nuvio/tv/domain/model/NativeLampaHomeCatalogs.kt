@@ -76,8 +76,15 @@ object NativeLampaHomeCatalogs {
 
     // Lampa shuffles the tail on each visit. Keep a reproducible mixed order
     // instead, so TV focus and persisted Home ordering are not disrupted.
-    private val recipes = mainRecipes +
-        (genreRecipesFor(TmdbCollectionMediaType.MOVIE) + keywordRecipes).shuffled(kotlin.random.Random(0x4C414D50))
+    private val tailRecipes = genreRecipesFor(TmdbCollectionMediaType.MOVIE) + keywordRecipes
+
+    private val recipes = mainRecipes + tailRecipes.shuffled(kotlin.random.Random(0x4C414D50))
+
+    /** Stable within a supplied refresh period; callers must retain focus by catalog ID. */
+    fun rotatedCatalogs(settings: TmdbSettings, rotationSeed: Int): List<CatalogDescriptor> {
+        val catalogs = descriptor(settings).catalogs
+        return catalogs.take(9) + catalogs.drop(9).shuffled(kotlin.random.Random(rotationSeed))
+    }
 
     // Native Discover only: source IDs from Podborki and ordering modes
     // from New Category. Keep the 42 existing Home rows unchanged.
