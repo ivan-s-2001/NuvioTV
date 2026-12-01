@@ -14,6 +14,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import java.io.IOException
+import java.net.URLDecoder
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
@@ -139,10 +140,10 @@ class EmbeddedAddonInterceptor(
                     val recipe = recipes().firstOrNull {
                         it.group == group && it.type == path[2] && it.id == path[3].removeSuffix(".json")
                     } ?: return reply(request, 404, mapOf("error" to "Unknown catalog"))
-                    val extra = path.getOrNull(4).orEmpty().removeSuffix(".json")
+                    val extra = request.url.encodedPathSegments.getOrNull(4).orEmpty().removeSuffix(".json")
                         .split('&').mapNotNull { item ->
                             val split = item.split('=', limit = 2)
-                            if (split.size == 2) split[0] to split[1] else null
+                            if (split.size == 2) URLDecoder.decode(split[0], "UTF-8") to URLDecoder.decode(split[1], "UTF-8") else null
                         }.toMap()
                     val skip = (extra["skip"] ?: request.url.queryParameter("skip"))
                         ?.toIntOrNull()?.coerceAtLeast(0) ?: 0
@@ -213,6 +214,14 @@ class EmbeddedAddonInterceptor(
             meta["cast"] = cast.take(20).mapNotNull { it.asJsonObject.string("name") }
         }
         data.string("status")?.let { meta["status"] = it }
+        data.getAsJsonObject("videos")?.getAsJsonArray("results")?.let { trailers ->
+            meta["trailers"] = trailers.mapNotNull { item ->
+                val video = item.asJsonObject
+                val key = video.string("key") ?: return@mapNotNull null
+                if (video.string("site") != "YouTube" || video.string("type") != "Trailer" || !Regex("[A-Za-z0-9_-]{11}").matches(key)) return@mapNotNull null
+                mapOf("source" to key, "ytId" to key, "type" to "Trailer", "name" to (video.string("name") ?: "Трейлер"))
+            }
+        }
         data.string("runtime")?.takeIf { it != "0" }?.let { meta["runtime"] = "$it min" }
         if (type == "series") {
             val videos = mutableListOf<Map<String, Any>>()
