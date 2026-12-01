@@ -622,6 +622,15 @@ fun ContentCard(
                     )
                 }
 
+                if (showImdbRatings) {
+                    PosterRatingLabel(
+                        item = item,
+                        modifier = Modifier.align(Alignment.TopStart)
+                            .padding(NuvioTheme.spacing.sm)
+                            .zIndex(2f)
+                    )
+                }
+
                 if (isWatched) {
                     WatchedMarker(
                         modifier = Modifier
