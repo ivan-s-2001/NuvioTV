@@ -77,4 +77,18 @@ class NativeLampaHomeCatalogsTest {
         assertEquals(listOf(addon), NativeLampaHomeCatalogs.appendTo(emptyList()))
         assertEquals(listOf(addon), NativeLampaHomeCatalogs.appendTo(listOf(addon)))
     }
+    @Test
+    fun `rotation preserves pinned rows and catalog identities`() {
+        val settings = TmdbSettings()
+        val original = NativeLampaHomeCatalogs.descriptor(settings).catalogs
+        val first = NativeLampaHomeCatalogs.rotatedCatalogs(settings, 1)
+        val second = NativeLampaHomeCatalogs.rotatedCatalogs(settings, 2)
+        assertEquals(original.take(9), first.take(9))
+        assertEquals(original.take(9), second.take(9))
+        assertEquals(original.toSet(), first.toSet())
+        assertEquals(original.toSet(), second.toSet())
+        assertEquals(original.size, first.size)
+        assertEquals(first, NativeLampaHomeCatalogs.rotatedCatalogs(settings, 1))
+        assertNotEquals(first.drop(9), second.drop(9))
+    }
 }
