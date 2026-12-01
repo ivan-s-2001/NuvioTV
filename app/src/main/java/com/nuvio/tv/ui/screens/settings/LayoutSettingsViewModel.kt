@@ -1077,7 +1077,7 @@ class LayoutSettingsViewModel @Inject constructor(
     private fun loadAvailableCatalogs() {
         viewModelScope.launch {
             addonRepository.getInstalledAddons().collectLatest { installedAddons ->
-                val addons = installedAddons.enabledAddons()
+                val addons = com.nuvio.tv.core.tmdb.LampaNativeHome.withCatalogs(installedAddons.enabledAddons())
                 val catalogs = addons.flatMap { addon ->
                     addon.catalogs
                         .filter { catalog ->
