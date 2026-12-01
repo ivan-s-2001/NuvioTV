@@ -297,8 +297,8 @@ internal fun HomeViewModel.rebuildCatalogOrder(addons: List<Addon>) {
             .toList()
 
         val savedSet = savedValid.toSet()
-        val unsavedCatalogs = com.nuvio.tv.core.addons.EmbeddedAddonInterceptor
-            .suggestHomeOrder(defaultOrder.filterNot { it in savedSet })
+        val unsavedCatalogs = com.nuvio.tv.core.extensions.NativeExtensions.registry
+            .orderHome(defaultOrder.filterNot { it in savedSet })
         val unsavedCollections = collectionKeys.filterNot { it in savedSet }
         val mergedOrder = savedValid + unsavedCatalogs + unsavedCollections
 
