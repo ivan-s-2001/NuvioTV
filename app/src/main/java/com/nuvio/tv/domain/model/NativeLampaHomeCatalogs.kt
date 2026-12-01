@@ -64,9 +64,9 @@ object NativeLampaHomeCatalogs {
 
     fun genreOptions(media: TmdbCollectionMediaType): Map<String, String> = genresFor(media).toMap()
 
-    private val genreRecipes = movieGenres.map { (id, title) ->
+    private fun genreRecipesFor(media: TmdbCollectionMediaType) = genresFor(media).map { (id, title) ->
         TmdbCollectionSource(TmdbCollectionSourceType.DISCOVER, title,
-            mediaType = TmdbCollectionMediaType.MOVIE,
+            mediaType = media,
             filters = TmdbCollectionFilters(withGenres = id))
     }
 
@@ -77,7 +77,7 @@ object NativeLampaHomeCatalogs {
     // Lampa shuffles the tail on each visit. Keep a reproducible mixed order
     // instead, so TV focus and persisted Home ordering are not disrupted.
     private val recipes = mainRecipes +
-        (genreRecipes + keywordRecipes).shuffled(kotlin.random.Random(0x4C414D50))
+        (genreRecipesFor(TmdbCollectionMediaType.MOVIE) + keywordRecipes).shuffled(kotlin.random.Random(0x4C414D50))
 
     // Native Discover only: source IDs from Podborki and ordering modes
     // from New Category. Keep the 42 existing Home rows unchanged.
@@ -108,6 +108,7 @@ object NativeLampaHomeCatalogs {
         TmdbCollectionSource(TmdbCollectionSourceType.DISCOVER, "Все сериалы",
             mediaType = TmdbCollectionMediaType.TV)
     ) + mainRecipes + networkRecipes +
+        genreRecipesFor(TmdbCollectionMediaType.MOVIE) + genreRecipesFor(TmdbCollectionMediaType.TV) +
         LampaCatalogPack.keywordFolders().flatMap { it.sources }.filterIsInstance<TmdbCollectionSource>()
 
     private fun catalogId(source: TmdbCollectionSource): String {
