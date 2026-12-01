@@ -395,6 +395,7 @@ class HomeViewModel @Inject constructor(
             loadDisabledHomeCatalogPreference()
             loadCustomCatalogTitles()
             observeLibraryState()
+            observeLibraryTimetable()
             observeTmdbSettings()
             observeMdbListSettings()
             observeBlurUnwatchedEpisodes()
@@ -431,7 +432,8 @@ class HomeViewModel @Inject constructor(
                     cwLastBadgeEpisodeKeys = emptySet()
                     cwLastShowIdSiblings = emptyMap()
                     _uiState.update {
-                        it.copy(layoutPreferencesReady = false, continueWatchingItems = emptyList())
+                        it.copy(layoutPreferencesReady = false, continueWatchingItems = emptyList(),
+                            upcomingItems = emptyList(), libraryUpcomingItems = emptyList())
                     }
                     // Personal Home recommendations must never survive a profile switch.
                     catalogLoadGeneration += 1

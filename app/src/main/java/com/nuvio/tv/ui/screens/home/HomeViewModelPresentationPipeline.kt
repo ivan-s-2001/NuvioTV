@@ -301,7 +301,7 @@ internal fun HomeViewModel.observeModernHomePresentationPipeline() {
                     pattern = state.customPosterUrlPattern,
                     screens = state.customPosterEnabledScreens,
                     continueWatchingItems = state.continueWatchingItems,
-                    upcomingItems = state.upcomingItems,
+                    upcomingItems = state.displayUpcomingItems(),
                 )
             }
             .distinctUntilChanged()

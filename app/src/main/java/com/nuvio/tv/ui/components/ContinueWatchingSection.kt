@@ -1124,7 +1124,8 @@ fun ContinueWatchingOptionsDialog(
     onPlayManually: () -> Unit = {},
     onMarkWatched: () -> Unit = {}
 ) {
-    val isPlayEnabled = LocalPlaybackAvailability.current.canStream(item)
+    val isSchedule = item is ContinueWatchingItem.NextUp && item.info.isLibrarySchedule
+    val isPlayEnabled = !isSchedule && LocalPlaybackAvailability.current.canStream(item)
     val title = when (item) {
         is ContinueWatchingItem.InProgress -> item.progress.name
         is ContinueWatchingItem.NextUp -> item.info.name
@@ -1193,7 +1194,7 @@ fun ContinueWatchingOptionsDialog(
             }
         }
 
-        Button(
+        if (!isSchedule) Button(
             onClick = onRemove,
             colors = ButtonDefaults.colors(
                 containerColor = NuvioTheme.colors.BackgroundCard,

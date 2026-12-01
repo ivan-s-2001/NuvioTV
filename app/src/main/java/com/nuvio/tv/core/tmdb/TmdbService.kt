@@ -35,6 +35,10 @@ class TmdbService @Inject constructor(
     
     // Mutex for thread-safe cache operations
     private val cacheMutex = Mutex()
+    private val libraryTimetableApi = LampaTimetableApi(tmdbApi)
+
+    internal suspend fun libraryTimetable(id: Int, language: String): LampaSeasonTimetable? =
+        withContext(Dispatchers.IO) { libraryTimetableApi.load(id, language) }
     
     /**
      * Convert an IMDB ID to a TMDB ID.
