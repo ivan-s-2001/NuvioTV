@@ -170,6 +170,7 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
     catalogLoadGeneration += 1
     val generation = catalogLoadGeneration
     cancelInFlightCatalogLoads()
+    pruneInactiveNativeCatalogRows(addons)
 
     // On reload (not first load), keep existing UI data visible while new
     // catalogs load in the background to avoid a flash of empty content.
@@ -539,14 +540,14 @@ internal fun HomeViewModel.loadMoreCatalogItemsPipeline(catalogId: String, addon
         return
     }
 
+    val addon = addonsCache.find { it.id == addonId } ?: return
+    val generation = catalogLoadGeneration
     updateCatalogRow(key) { it.copy(isLoading = true) }
     _loadingCatalogs.update { it + key }
 
-    viewModelScope.launch {
-        val addon = addonsCache.find { it.id == addonId }
-        if (addon == null) {
-            return@launch
-        }
+    val loadJob = viewModelScope.launch {
+        try {
+            if (generation != catalogLoadGeneration) return@launch
 
         val nextSkip = currentRow.nextCatalogSkip()
         catalogRepository.getCatalog(
@@ -560,11 +561,11 @@ internal fun HomeViewModel.loadMoreCatalogItemsPipeline(catalogId: String, addon
             skipStep = currentRow.skipStep,
             supportsSkip = currentRow.supportsSkip
         ).collect { result ->
+            if (generation != catalogLoadGeneration) return@collect
             when (result) {
                 is NetworkResult.Success -> {
                     updateCatalogRow(key) { latestRow ->
-                        val mergedRow = latestRow.mergeCatalogPage(result.data)
-                        mergedRow
+                        latestRow.mergeCatalogPage(result.data)
                     }
                     _loadingCatalogs.update { it - key }
                     scheduleUpdateCatalogRows()
@@ -578,7 +579,15 @@ internal fun HomeViewModel.loadMoreCatalogItemsPipeline(catalogId: String, addon
                 NetworkResult.Loading -> { }
             }
         }
+        } finally {
+            if (generation == catalogLoadGeneration) {
+                _loadingCatalogs.update { it - key }
+                updateCatalogRow(key) { if (it.isLoading) it.copy(isLoading = false) else it }
+                scheduleUpdateCatalogRows()
+            }
+        }
     }
+    registerCatalogLoadJob(loadJob)
 }
 
 internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
@@ -1136,8 +1145,15 @@ internal fun HomeViewModel.mergeRefreshedCatalogRow(
 ): Boolean {
     val current = readCatalogRow(key) ?: return false
     if (current.items.isEmpty()) return false
-    if (fresh.items.isEmpty()) return true
     if (forceReplace) return false
+    if (com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.isNative(fresh.addonBaseUrl)) {
+        // TMDB advances in fixed pages, not individual shifted item offsets.
+        val rowHasFocus = liveFocusedRowKey == fresh.stableKey()
+        if (rowHasFocus && !requestedByUser) return true
+        return fresh.items.isNotEmpty() && fresh.items.map { it.apiType to it.id } ==
+            current.items.take(fresh.items.size).map { it.apiType to it.id }
+    }
+    if (fresh.items.isEmpty()) return true
 
     val identity = { item: com.nuvio.tv.domain.model.MetaPreview -> item.apiType + ":" + item.id }
     val currentIds = current.items.map(identity)

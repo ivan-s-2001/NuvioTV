@@ -23,8 +23,8 @@ object NativeLampaHomeCatalogs {
 
     fun source(id: String, type: String, onlyHomeReleased: Boolean): TmdbCollectionSource? {
         val recipe = recipes.firstOrNull {
-            catalogId(it) == id && ContentType.fromString(type) ==
-                if (it.mediaType == TmdbCollectionMediaType.TV) ContentType.SERIES else ContentType.MOVIE
+            val expected = if (it.mediaType == TmdbCollectionMediaType.TV) ContentType.SERIES else ContentType.MOVIE
+            catalogId(it) == id && ContentType.fromString(type) == expected
         } ?: return null
         return if (onlyHomeReleased && recipe.filters.catalogFeed == TmdbCatalogFeed.NOW_PLAYING) {
             recipe.copy(filters = recipe.filters.copy(catalogFeed = TmdbCatalogFeed.HOME_RELEASES))

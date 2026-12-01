@@ -78,6 +78,24 @@ internal fun HomeViewModel.cancelInFlightCatalogLoads() {
         activeCatalogLoadJobs.toList().also { activeCatalogLoadJobs.clear() }
     }
     jobsToCancel.forEach { it.cancel() }
+    _loadingCatalogs.value = emptySet()
+    synchronized(catalogStateLock) {
+        catalogsMap.replaceAll { _, row -> if (row.isLoading) row.copy(isLoading = false) else row }
+    }
+}
+
+internal fun HomeViewModel.pruneInactiveNativeCatalogRows(addons: List<Addon>) {
+    val provider = com.nuvio.tv.domain.model.NativeLampaHomeCatalogs
+    val activeIds = addons.firstOrNull { it.id == provider.ID }?.catalogs.orEmpty().map { it.id }.toSet()
+    synchronized(catalogStateLock) {
+        val keys = catalogsMap.filterValues { it.addonId == provider.ID && it.catalogId !in activeIds }.keys.toList()
+        keys.forEach { key ->
+            reindexCatalogRow(key, catalogsMap.remove(key), null)
+            truncatedRowCache.remove(key)
+        }
+        placeholderDescriptors.removeAll { it.addonId == provider.ID && it.catalogId !in activeIds }
+        pendingLazyCatalogs.entries.removeAll { it.value.first.id == provider.ID && it.value.second.id !in activeIds }
+    }
 }
 
 private fun HomeViewModel.reindexCatalogRow(
