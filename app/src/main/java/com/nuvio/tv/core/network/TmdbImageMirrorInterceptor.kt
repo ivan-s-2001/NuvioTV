@@ -1,0 +1,45 @@
+package com.nuvio.tv.core.network
+
+import okhttp3.Interceptor
+import okhttp3.Response
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+
+/** Public artwork only. Never forwards API credentials or cookies to mirrors. */
+class TmdbImageMirrorInterceptor : Interceptor {
+    private val unavailableUntil = ConcurrentHashMap<String, Long>()
+    private val mirrors = listOf("imagetmdb.com", "nl.imagetmdb.com", "de.imagetmdb.com", "pl.imagetmdb.com")
+
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val original = chain.request()
+        if (original.method != "GET" || original.url.host != "image.tmdb.org" ||
+            original.url.scheme != "https" || !original.url.encodedPath.startsWith("/t/p/") ||
+            original.url.query != null || original.header("Authorization") != null ||
+            original.header("Cookie") != null) return chain.proceed(original)
+
+        var failure: IOException? = null
+        val hosts = listOf(original.url.host) + mirrors
+        for ((index, host) in hosts.withIndex()) {
+            if (chain.call().isCanceled()) throw IOException("Canceled")
+            if (index != hosts.lastIndex &&
+                (unavailableUntil[host] ?: 0L) > System.nanoTime()) continue
+            val request = if (index == 0) original else original.newBuilder()
+                .url(original.url.newBuilder().host(host).build())
+                .removeHeader("Referer")
+                .removeHeader("Authorization")
+                .removeHeader("Cookie")
+                .build()
+            try {
+                val response = chain.proceed(request)
+                if (response.isSuccessful || response.code !in listOf(403, 429, 451, 500, 502, 503, 504) ||
+                    index == hosts.lastIndex) return response
+                response.close()
+            } catch (e: IOException) {
+                if (chain.call().isCanceled()) throw e
+                failure = e
+            }
+            unavailableUntil[host] = System.nanoTime() + 60_000_000_000L
+        }
+        throw failure ?: IOException("TMDB artwork routes unavailable")
+    }
+}
