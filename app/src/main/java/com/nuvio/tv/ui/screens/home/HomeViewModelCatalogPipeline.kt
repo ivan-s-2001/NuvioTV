@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL
@@ -131,8 +132,14 @@ internal fun HomeViewModel.observeTmdbSettingsPipeline() {
 @OptIn(FlowPreview::class)
 internal fun HomeViewModel.observeInstalledAddonsPipeline() {
     viewModelScope.launch {
-        combine(addonRepository.getInstalledAddons(), serverCatalog.addons) { installed, servers ->
-            LampaNativeHome.withCatalogs(installed.enabledAddons() + servers)
+        tmdbSettingsDataStore.settings.map { it.language.ifBlank { "en" } }
+            .distinctUntilChanged().collectLatest { language ->
+                tmdbService.refreshHomePeople(language)
+            }
+    }
+    viewModelScope.launch {
+        combine(addonRepository.getInstalledAddons(), serverCatalog.addons, LampaNativeHome.people) { installed, servers, people ->
+            LampaNativeHome.withCatalogs(installed.enabledAddons() + servers, people)
         }
             .distinctUntilChanged()
             .collectLatest { addons ->
