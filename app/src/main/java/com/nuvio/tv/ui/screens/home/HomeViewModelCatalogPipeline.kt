@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.viewModelScope
 import com.nuvio.tv.R
 import com.nuvio.tv.core.network.NetworkResult
+import com.nuvio.tv.core.tmdb.LampaNativeHome
 import com.nuvio.tv.domain.model.Addon
 import com.nuvio.tv.domain.model.CatalogDescriptor
 import com.nuvio.tv.domain.model.CatalogRow
@@ -131,7 +132,7 @@ internal fun HomeViewModel.observeTmdbSettingsPipeline() {
 internal fun HomeViewModel.observeInstalledAddonsPipeline() {
     viewModelScope.launch {
         combine(addonRepository.getInstalledAddons(), serverCatalog.addons) { installed, servers ->
-            installed.enabledAddons() + servers
+            LampaNativeHome.withCatalogs(installed.enabledAddons() + servers)
         }
             .distinctUntilChanged()
             .collectLatest { addons ->
@@ -172,13 +173,13 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
     // catalogs load in the background to avoid a flash of empty content.
     val isReload = _uiState.value.catalogRows.isNotEmpty() || _uiState.value.homeRows.isNotEmpty()
     if (!isReload) {
-        _uiState.update { it.copy(isLoading = true, error = null, installedAddonsCount = addons.size) }
+        _uiState.update { it.copy(isLoading = true, error = null, installedAddonsCount = addons.count { it.id != LampaNativeHome.ID }) }
         synchronized(catalogStateLock) {
             catalogOrder.clear()
         }
         clearCatalogData()
     } else {
-        _uiState.update { it.copy(error = null, installedAddonsCount = addons.size) }
+        _uiState.update { it.copy(error = null, installedAddonsCount = addons.count { it.id != LampaNativeHome.ID }) }
     }
     posterStatusReconcileJob?.cancel()
     reconcilePosterStatusObserversPipeline(emptyList())
