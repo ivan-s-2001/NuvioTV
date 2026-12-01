@@ -622,7 +622,8 @@ fun ContentCard(
                     )
                 }
 
-                if (showImdbRatings) {
+                // Expanded cards already have their native metadata row; keep the artwork clean.
+                if (showImdbRatings && !isBackdropExpanded) {
                     PosterRatingLabel(
                         item = item,
                         modifier = Modifier.align(Alignment.TopStart)
