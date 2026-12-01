@@ -38,7 +38,7 @@ internal object LampaNativeHome {
     fun rows(people: List<LampaHomeCatalogs.Row> = _people.value) = LampaHomeCatalogs.main() +
         LampaHomeCatalogs.main(onlyReleased = true).first().copy(
             id = "digital-releases", title = "Digital releases"
-        ) + LampaHomeCatalogs.thematicRows() + people
+        ) + LampaHomeCatalogs.timeRows() + LampaHomeCatalogs.thematicRows() + people
 
     fun addon(people: List<LampaHomeCatalogs.Row> = _people.value): Addon? {
         if (BuildConfig.TMDB_API_KEY.isBlank()) return null
@@ -72,6 +72,12 @@ internal object LampaNativeHome {
             "top-movie" -> "Лучшие фильмы"
             "top-tv" -> "Лучшие сериалы"
             "digital-releases" -> "Цифровые новинки"
+            "last-year-movie" -> "Фильмы прошлого года"
+            "last-year-series" -> "Сериалы прошлого года"
+            "rewatch-movie" -> "Фильмы, которые стоит пересмотреть"
+            "rewatch-series" -> "Сериалы, которые стоит пересмотреть"
+            "high-rated-movie" -> "Фильмы с высокой оценкой"
+            "high-rated-series" -> "Сериалы с высокой оценкой"
             "genre-movie-28" -> "Боевики"
             "genre-movie-35" -> "Комедии"
             "genre-movie-878" -> "Фантастика"
