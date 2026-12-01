@@ -15,6 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.pluralStringResource
+import com.nuvio.tv.R
 import coil3.compose.AsyncImage
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -24,12 +26,16 @@ import com.nuvio.tv.ui.util.heroRating
 
 @Composable
 internal fun GridHero(item: MetaPreview, modifier: Modifier = Modifier, compact: Boolean = false) {
+    val isSeries = item.apiType.lowercase() in setOf("series", "tv")
+    val seasonCount = item.seasonCount?.takeIf { isSeries && it > 0 }
+    val seasonLabel = if (seasonCount != null) pluralStringResource(R.plurals.hero_season_count, seasonCount, seasonCount) else null
     val preview = HeroPreview(
         title = item.name,
         logo = item.logo,
         description = if (compact) null else item.description,
         contentTypeText = null,
-        isSeries = item.apiType.lowercase() in setOf("series", "tv"),
+        isSeries = isSeries,
+        secondaryHighlightText = seasonLabel,
         yearText = item.releaseInfo,
         runtimeText = formatHeroRuntime(item.runtime),
         imdbText = heroRating(item)?.text,
