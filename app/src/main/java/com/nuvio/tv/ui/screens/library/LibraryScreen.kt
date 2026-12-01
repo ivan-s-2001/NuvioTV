@@ -402,6 +402,13 @@ fun LibraryScreen(
         }
 
         if (viewMode == LibraryViewMode.Saved) {
+            val heroEntry = uiState.visibleItems.firstOrNull { "${it.type}:${it.id}" == lastFocusedPosterKey }
+                ?: uiState.visibleItems.firstOrNull()
+            if (heroEntry != null) {
+                item(key = "library-hero", span = { GridItemSpan(maxLineSpan) }) {
+                    com.nuvio.tv.ui.screens.home.GridHero(heroEntry.toMetaPreview())
+                }
+            }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
                     items(uiState.listTabs, key = { it.key }) { tab ->
