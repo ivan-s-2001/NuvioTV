@@ -778,7 +778,7 @@ private fun MetaInfoRow(
                     Text(
                         text = ratingText,
                         style = MaterialTheme.typography.labelLarge,
-                        color = NuvioTheme.extendedColors.textSecondary
+                        color = com.nuvio.tv.ui.util.heroVoteAccentArgb(ratingText)?.let { Color(it) } ?: NuvioTheme.extendedColors.textSecondary
                     )
                 }
             }
@@ -794,11 +794,11 @@ private fun MetaInfoRow(
                         modifier = Modifier.size(NuvioTheme.spacing.xl),
                         contentScale = ContentScale.Fit
                     )
-                    val ratingText = remember(rating) { (rating * 10).toInt().toString() }
+                    val ratingText = remember(rating) { String.format("%.1f", rating) }
                     Text(
                         text = ratingText,
                         style = MaterialTheme.typography.labelLarge,
-                        color = NuvioTheme.extendedColors.textSecondary
+                        color = com.nuvio.tv.ui.util.heroVoteAccentArgb(ratingText)?.let { Color(it) } ?: NuvioTheme.extendedColors.textSecondary
                     )
                 }
             }

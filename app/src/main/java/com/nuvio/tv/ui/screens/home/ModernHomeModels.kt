@@ -67,7 +67,8 @@ data class HeroPreview(
      *  even after navigation away and back. */
     val frozenBackdropUrl: String? = null,
     /** Same idea for the logo URL. */
-    val frozenLogoUrl: String? = null
+    val frozenLogoUrl: String? = null,
+    val ratingIsTmdb: Boolean = false
 )
 
 @Immutable
@@ -515,8 +516,8 @@ internal fun buildCatalogItem(
         isSeries = isSeriesType(item.apiType),
         yearText = extractYearText(item.type, item.releaseInfo, item.released, showFullReleaseDate),
         runtimeText = formatHeroRuntime(item.runtime),
-        imdbText = item.imdbRating
-            ?.let { String.format("%.1f", it) },
+        imdbText = com.nuvio.tv.ui.util.heroRating(item)?.text,
+        ratingIsTmdb = com.nuvio.tv.ui.util.heroRating(item)?.isTmdb == true,
         ageRatingText = item.ageRating,
         statusText = item.status,
         countryText = item.country,

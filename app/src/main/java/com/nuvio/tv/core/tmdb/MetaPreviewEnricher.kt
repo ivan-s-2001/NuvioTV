@@ -109,7 +109,7 @@ class MetaPreviewEnricher @Inject constructor(
                 name = enrichment.localizedTitle ?: enriched.name,
                 description = enrichment.description ?: enriched.description,
                 genres = if (enrichment.genres.isNotEmpty()) enrichment.genres else enriched.genres,
-                imdbRating = enriched.imdbRating
+                tmdbRating = enrichment.rating?.toFloat() ?: enriched.tmdbRating
             )
         }
 

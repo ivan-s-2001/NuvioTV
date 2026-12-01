@@ -592,6 +592,7 @@ private fun HeroTitleContent(
                     if (reserveImdbInPrimaryWithHighlight) {
                         HeroImdbMeta(
                             imdbText = preview.imdbText.orEmpty(),
+                            ratingIsTmdb = preview.ratingIsTmdb,
                             textStyle = labelMedium,
                             textColor = NuvioTheme.colors.TextSecondary,
                             logoSize = NuvioTheme.spacing.xl * metaScale,
@@ -660,6 +661,7 @@ private fun HeroTitleContent(
                 if (reserveImdbInSecondary) {
                     HeroImdbMeta(
                         imdbText = preview.imdbText.orEmpty(),
+                            ratingIsTmdb = preview.ratingIsTmdb,
                         textStyle = labelMedium,
                         textColor = NuvioTheme.colors.TextSecondary,
                         logoSize = NuvioTheme.spacing.xl * metaScale,
@@ -719,6 +721,7 @@ private fun HeroTitleContent(
 @Composable
 private fun HeroImdbMeta(
     imdbText: String,
+    ratingIsTmdb: Boolean,
     textStyle: androidx.compose.ui.text.TextStyle,
     textColor: Color,
     logoSize: androidx.compose.ui.unit.Dp,
@@ -732,7 +735,8 @@ private fun HeroImdbMeta(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing)
     ) {
-        ImdbRatingSourceLabel(
+        com.nuvio.tv.ui.components.HeroRatingSourceLabel(
+            isTmdb = ratingIsTmdb,
             logoModifier = Modifier.size(logoSize),
             textStyle = textStyle,
             textColor = textColor
@@ -740,7 +744,7 @@ private fun HeroImdbMeta(
         Text(
             text = imdbText,
             style = textStyle,
-            color = textColor,
+            color = com.nuvio.tv.ui.util.heroVoteAccentArgb(imdbText)?.let { Color(it) } ?: textColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
