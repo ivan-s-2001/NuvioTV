@@ -39,7 +39,8 @@ data class MetaPreview(
     val mdbListRatingOrder: List<String> = MDBListSettings.DEFAULT_RATING_ORDER,
     /** TMDB's vote_average (0..10), not an IMDb score. */
     val tmdbRating: Float? = null,
-    val networks: List<MetaCompany> = emptyList()
+    val networks: List<MetaCompany> = emptyList(),
+    val episodeCount: Int? = null
 ) {
     val apiType: String
         get() = type.toApiString(rawType)
