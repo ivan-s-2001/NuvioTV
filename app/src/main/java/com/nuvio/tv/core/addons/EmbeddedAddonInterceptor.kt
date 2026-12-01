@@ -277,8 +277,21 @@ class EmbeddedAddonInterceptor(
         data.getAsJsonArray("genres")?.let { genres ->
             meta["genres"] = genres.mapNotNull { it.asJsonObject.string("name") }
         }
-        data.getAsJsonObject("credits")?.getAsJsonArray("cast")?.let { cast ->
-            meta["cast"] = cast.take(20).mapNotNull { it.asJsonObject.string("name") }
+        val extras = mutableMapOf<String, Any>()
+        data.getAsJsonObject("credits")?.let { credits ->
+            val cast = credits.getAsJsonArray("cast")?.mapNotNull { it.takeIf { e -> e.isJsonObject }?.asJsonObject }.orEmpty().take(20)
+            meta["cast"] = cast.mapNotNull { it.string("name") }
+            extras["cast"] = cast.mapNotNull { person ->
+                val name = person.string("name") ?: return@mapNotNull null
+                mutableMapOf<String, Any>("name" to name).apply {
+                    person.string("character")?.let { put("character", it) }
+                    person.string("profile_path")?.let { put("photo", "https://image.tmdb.org/t/p/w185$it") }
+                    person.string("id")?.toIntOrNull()?.let { put("tmdbId", it) }
+                }
+            }
+            val crew = credits.getAsJsonArray("crew")?.mapNotNull { it.takeIf { e -> e.isJsonObject }?.asJsonObject }.orEmpty()
+            meta["director"] = crew.filter { it.string("job") == "Director" }.mapNotNull { it.string("name") }.distinct()
+            meta["writer"] = crew.filter { it.string("department") == "Writing" }.mapNotNull { it.string("name") }.distinct()
         }
         data.string("status")?.let { meta["status"] = it }
         val logos = data.getAsJsonObject("images")?.getAsJsonArray("logos")
@@ -303,19 +316,27 @@ class EmbeddedAddonInterceptor(
         data.string("runtime")?.takeIf { it != "0" }?.let { meta["runtime"] = "$it min" }
         if (type == "series") {
             val videos = mutableListOf<Map<String, Any>>()
+            val seasonPosters = mutableMapOf<String, String>()
             data.getAsJsonArray("seasons")?.forEach { el ->
                 val season = el.asJsonObject
                 val number = season.string("season_number")?.toIntOrNull() ?: return@forEach
                 val count = season.string("episode_count")?.toIntOrNull() ?: return@forEach
                 if (number < 0 || count !in 1..3000) return@forEach
+                val poster = season.string("poster_path")?.let { "https://image.tmdb.org/t/p/w500$it" }
+                poster?.let { seasonPosters[number.toString()] = it }
                 for (episode in 1..count) {
                     if (videos.size >= 10000) break
-                    videos.add(mapOf("id" to "$id:$number:$episode", "season" to number,
-                        "episode" to episode, "name" to "Серия $episode"))
+                    videos.add(mutableMapOf<String, Any>("id" to "$id:$number:$episode", "season" to number,
+                        "episode" to episode, "name" to "Серия $episode").apply {
+                        poster?.let { put("seasonPoster", it) }
+                        if (episode == 1) season.string("air_date")?.let { put("released", it + "T00:00:00Z") }
+                    })
                 }
             }
             meta["videos"] = videos
+            extras["seasonPosters"] = seasonPosters
         }
+        if (extras.isNotEmpty()) meta["app_extras"] = extras
         return mapOf("meta" to meta)
     }
 
