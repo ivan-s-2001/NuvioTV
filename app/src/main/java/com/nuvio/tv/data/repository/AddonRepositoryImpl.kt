@@ -1,5 +1,7 @@
 package com.nuvio.tv.data.repository
 
+import com.nuvio.tv.core.addons.EmbeddedAddonInterceptor
+
 import android.content.Context
 import android.util.Log
 import com.google.gson.Gson
@@ -354,13 +356,13 @@ class AddonRepositoryImpl(
     ) {
         val normalizedRemote = remoteUrls
             .map { canonicalizeUrl(it) }
-            .filter { it.isNotBlank() }
+            .filter { it.isNotBlank() && !EmbeddedAddonInterceptor.isEmbeddedUrl(it) }
             .distinctBy { normalizeUrl(it) }
         val remoteSet = normalizedRemote.map { normalizeUrl(it) }.toSet()
 
         val initialLocalUrls = preferences.installedAddonUrls.first()
-        val initialLocalSet = initialLocalUrls.map { normalizeUrl(it) }.toSet()
-        val shouldRemoveMissingLocal = if (removeMissingLocal && normalizedRemote.isEmpty() && initialLocalUrls.isNotEmpty()) {
+        val externalLocalUrls = initialLocalUrls.filterNot { EmbeddedAddonInterceptor.isEmbeddedUrl(it) }
+        val shouldRemoveMissingLocal = if (removeMissingLocal && normalizedRemote.isEmpty() && externalLocalUrls.isNotEmpty()) {
             Log.w(
                 TAG,
                 "reconcileWithRemoteAddonUrls: remote list empty while local has ${initialLocalUrls.size} entries; preserving local addons"
@@ -380,17 +382,17 @@ class AddonRepositoryImpl(
             localByNormalized[normalizeUrl(remote)] ?: remote
         }
 
-        val finalList = if (shouldRemoveMissingLocal) {
+        val finalExternalList = if (shouldRemoveMissingLocal) {
             remoteOrdered
         } else {
-            val extras = initialLocalUrls
+            val extras = externalLocalUrls
                 .map { canonicalizeUrl(it) }
                 .filter { normalizeUrl(it) !in remoteSet }
             remoteOrdered + extras
         }
 
         if (shouldRemoveMissingLocal) {
-            val removedAny = initialLocalUrls
+            val removedAny = externalLocalUrls
                 .filter { normalizeUrl(it) !in remoteSet }
                 .map { canonicalizeUrl(it) }
                 .fold(false) { removed, url -> removeCachedManifest(url) || removed }
@@ -401,6 +403,14 @@ class AddonRepositoryImpl(
         }
 
 
+        // Keep local-only modules at their existing relative positions and do not restore
+        // modules the user has removed. Cloud sync only owns external addons.
+        val finalList = finalExternalList.toMutableList()
+        initialLocalUrls.forEachIndexed { index, url ->
+            if (EmbeddedAddonInterceptor.isEmbeddedUrl(url)) {
+                finalList.add(index.coerceAtMost(finalList.size), canonicalizeUrl(url))
+            }
+        }
         val currentCanonical = initialLocalUrls.map { canonicalizeUrl(it) }
         if (finalList != currentCanonical) {
             preferences.setAddonOrder(finalList)
