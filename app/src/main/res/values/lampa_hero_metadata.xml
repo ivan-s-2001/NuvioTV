@@ -1,0 +1,6 @@
+<resources>
+    <plurals name="hero_season_count">
+        <item quantity="one">%d season</item>
+        <item quantity="other">%d seasons</item>
+    </plurals>
+</resources>
