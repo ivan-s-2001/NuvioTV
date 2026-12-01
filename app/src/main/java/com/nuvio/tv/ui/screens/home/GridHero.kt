@@ -1,0 +1,50 @@
+package com.nuvio.tv.ui.screens.home
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.ui.theme.NuvioTheme
+import com.nuvio.tv.ui.util.asStable
+import com.nuvio.tv.ui.util.formatHeroRuntime
+import com.nuvio.tv.ui.util.heroRating
+
+@Composable
+internal fun GridHero(item: MetaPreview, modifier: Modifier = Modifier) {
+    val preview = HeroPreview(
+        title = item.name,
+        logo = item.logo,
+        description = item.description,
+        contentTypeText = null,
+        isSeries = item.apiType.lowercase() in setOf("series", "tv"),
+        yearText = item.releaseInfo,
+        runtimeText = formatHeroRuntime(item.runtime),
+        imdbText = heroRating(item)?.text,
+        ratingIsTmdb = heroRating(item)?.isTmdb == true,
+        genres = item.genres.take(3).asStable(),
+        poster = item.poster,
+        backdrop = item.backdropUrl,
+        imageUrl = item.backdropUrl ?: item.poster
+    )
+    Box(modifier.fillMaxWidth().height(220.dp)) {
+        Crossfade(targetState = preview.backdrop, modifier = Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.72f).fillMaxSize()) { url ->
+            AsyncImage(model = url, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        ModernHeroGradientLayer(NuvioTheme.colors.Background, { false }, Modifier.fillMaxSize())
+        HeroTitleBlock(
+            previewProvider = { preview },
+            portraitMode = false,
+            showImdbRatings = true,
+            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.58f).padding(NuvioTheme.spacing.md)
+        )
+    }
+}
