@@ -29,13 +29,15 @@ internal fun GridHero(item: MetaPreview, modifier: Modifier = Modifier, compact:
     val isSeries = item.apiType.lowercase() in setOf("series", "tv")
     val seasonCount = item.seasonCount?.takeIf { isSeries && it > 0 }
     val seasonLabel = if (seasonCount != null) pluralStringResource(R.plurals.hero_season_count, seasonCount, seasonCount) else null
+    val episodeCount = item.episodeCount?.takeIf { isSeries && it > 0 }
+    val episodeLabel = if (episodeCount != null) pluralStringResource(R.plurals.hero_episode_count, episodeCount, episodeCount) else null
     val preview = HeroPreview(
         title = item.name,
         logo = item.logo,
         description = if (compact) null else item.description,
         contentTypeText = null,
         isSeries = isSeries,
-        secondaryHighlightText = listOfNotNull(seasonLabel, item.networks.firstOrNull()?.name?.takeIf { isSeries && it.isNotBlank() }).joinToString(" · ").ifBlank { null },
+        secondaryHighlightText = listOfNotNull(seasonLabel, episodeLabel, item.networks.firstOrNull()?.name?.takeIf { isSeries && it.isNotBlank() }).joinToString(" · ").ifBlank { null },
         yearText = item.releaseInfo,
         runtimeText = formatHeroRuntime(item.runtime),
         imdbText = heroRating(item)?.text,
