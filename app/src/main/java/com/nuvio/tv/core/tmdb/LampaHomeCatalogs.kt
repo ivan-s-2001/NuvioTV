@@ -43,6 +43,29 @@ internal object LampaHomeCatalogs {
         )
     }
 
+    /** Curated subset of Lampa's genre and keyword tables for the native home.
+     * Full category browsing is intentionally separate from the initial home feed.
+     */
+    fun thematicRows(): List<Row> = listOf(
+        genre("movie", 28, "Action movies"),
+        genre("movie", 35, "Comedies"),
+        genre("movie", 878, "Science fiction"),
+        genre("movie", 53, "Thrillers"),
+        genre("series", 18, "Drama series"),
+        genre("series", 10765, "Sci-fi & fantasy series"),
+        keyword("movie", 9882, "Space"),
+        keyword("movie", 10349, "Survival"),
+        keyword("movie", 703, "Detectives")
+    )
+
+    fun keyword(mediaType: String, keywordId: Int, title: String): Row {
+        require(mediaType == "movie" || mediaType == "series")
+        require(keywordId > 0)
+        val tmdbType = if (mediaType == "series") "tv" else "movie"
+        return Row("keyword-$mediaType-$keywordId", mediaType, title,
+            "discover/$tmdbType", mapOf("with_keywords" to keywordId.toString()))
+    }
+
     fun genre(mediaType: String, genreId: Int, title: String): Row {
         require(mediaType == "movie" || mediaType == "series")
         require(genreId > 0)
