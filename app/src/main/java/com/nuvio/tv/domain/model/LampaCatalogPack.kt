@@ -8,7 +8,7 @@ package com.nuvio.tv.domain.model
 object LampaCatalogPack {
     const val ID = "nuvio-lampa-catalogs-v1"
     const val NEWS_FOLDER_ID = "$ID-current"
-    val UPDATE_FOLDER_IDS: Set<String> = setOf(NEWS_FOLDER_ID) +
+    val UPDATE_FOLDER_IDS: Set<String> = setOf(NEWS_FOLDER_ID, "$ID-actors-movie", "$ID-actors-tv") +
         (1..3).flatMap { listOf("$ID-keywords-movie-$it", "$ID-keywords-tv-$it") }
 
     fun isCurrent(collections: List<Collection>): Boolean = collections.any { collection ->
@@ -103,6 +103,13 @@ object LampaCatalogPack {
             }
         }
 
+    fun actorFolders(): List<CollectionFolder> = listOf(
+        folder("actors-movie", "Фильмы по актёрам",
+            feed("Популярные актёры", movie, TmdbCatalogFeed.POPULAR_ACTORS)),
+        folder("actors-tv", "Сериалы по актёрам",
+            feed("Популярные актёры", tv, TmdbCatalogFeed.POPULAR_ACTORS))
+    )
+
     fun create(): Collection {
         val ordinary = TmdbCollectionFilters(withoutGenres = "16")
         val russian = ordinary.copy(withOriginalLanguage = "ru")
@@ -173,7 +180,7 @@ object LampaCatalogPack {
                 folder("studios", "Анимационные студии",
                     source("Disney — мультфильмы", movie, TmdbCollectionFilters(withGenres = "16", withCompanies = "2")),
                     source("Pixar", movie, TmdbCollectionFilters(withCompanies = "3")))
-            ) + keywordFolders()
+            ) + keywordFolders() + actorFolders()
         )
     }
 }

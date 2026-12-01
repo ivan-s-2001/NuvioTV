@@ -27,6 +27,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.random.Random
 import java.time.LocalDate
 import java.util.Locale
 import javax.inject.Inject
@@ -57,6 +60,73 @@ class TmdbCollectionSourceResolver @Inject constructor(
                 }
             }?.minOrNull().let { date -> if (countries == null) null else date.orEmpty() }
     })
+
+    private data class ActorDirectoryCache(
+        val timestamp: Long,
+        val rows: List<Pair<TmdbCollectionSource, CatalogRow>>
+    )
+
+    private val actorDirectoryMutex = Mutex()
+    private val actorDirectories = LinkedHashMap<Pair<String, TmdbCollectionMediaType>, ActorDirectoryCache>(8, 0.75f, true)
+
+    /**
+     * Expand a saved recipe into ephemeral native person catalogs. No second
+     * filmography fetch is needed by the screen: return the prepared rows.
+     */
+    suspend fun resolveActorDirectory(mediaType: TmdbCollectionMediaType):
+        List<Pair<TmdbCollectionSource, CatalogRow>> = withContext(Dispatchers.IO) {
+        actorDirectoryMutex.withLock {
+            val language = tmdbSettingsDataStore.settings.first().language
+            val key = language to mediaType
+            val now = System.currentTimeMillis()
+            val lifetime = 3 * 86_400_000L
+            actorDirectories[key]?.takeIf { now - it.timestamp < lifetime }?.let {
+                return@withLock it.rows
+            }
+            val response = tmdbApi.getPopularPeople(BuildConfig.TMDB_API_KEY, language)
+            val people = response.body()?.takeIf { response.isSuccessful }?.results
+                ?: error(string(R.string.tmdb_error_load_source))
+            val candidates = LampaActorRecipes.candidates(people)
+                .shuffled(Random((now / lifetime).toInt()))
+            val failures = java.util.concurrent.atomic.AtomicInteger()
+            val rows = LampaActorRecipes.loadBatches(candidates) { person ->
+                try {
+                    val credits = tmdbApi.getPersonCombinedCredits(person.id, BuildConfig.TMDB_API_KEY, language)
+                    val cast = credits.body()?.takeIf { credits.isSuccessful }?.cast
+                    if (cast == null) {
+                        failures.incrementAndGet()
+                        null
+                    } else {
+                        val items = LampaActorRecipes.credits(cast, mediaType)
+                            .mapNotNull { it.toPreview(mediaType) }
+                        if (items.size <= 5) null else {
+                            val source = TmdbCollectionSource(
+                                sourceType = TmdbCollectionSourceType.PERSON,
+                                title = person.name.orEmpty(),
+                                tmdbId = person.id,
+                                mediaType = mediaType,
+                                sortBy = if (mediaType == TmdbCollectionMediaType.MOVIE)
+                                    TmdbCollectionSort.RELEASE_DATE_DESC.value else TmdbCollectionSort.FIRST_AIR_DATE_DESC.value
+                            )
+                            source to row(source, 1, false, items)
+                        }
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Exception) {
+                    failures.incrementAndGet()
+                    null
+                }
+            }
+            if (rows.isEmpty() && failures.get() > 0) error(string(R.string.tmdb_error_load_source))
+            // Do not cache a partially failed directory for three days.
+            if (failures.get() == 0) {
+                actorDirectories[key] = ActorDirectoryCache(now, rows)
+                if (actorDirectories.size > 12) actorDirectories.remove(actorDirectories.keys.first())
+            }
+            rows
+        }
+    }
 
     private suspend fun resolveReleasedCatalog(
         source: TmdbCollectionSource,
@@ -301,6 +371,7 @@ class TmdbCollectionSourceResolver @Inject constructor(
                     "movie/upcoming"
                 }
                 TmdbCatalogFeed.HOME_RELEASES -> error("Handled above")
+                TmdbCatalogFeed.POPULAR_ACTORS -> error(string(R.string.lampa_actor_directory_context))
             }
             tmdbApi.getCatalogFeed(path, BuildConfig.TMDB_API_KEY, language, page)
         }

@@ -141,6 +141,13 @@ interface TmdbApi {
         @Query("language") language: String? = null
     ): Response<TmdbPersonResponse>
 
+    @GET("person/popular")
+    suspend fun getPopularPeople(
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String,
+        @Query("page") page: Int = 1
+    ): Response<TmdbPopularPeopleResponse>
+
     @GET("person/{person_id}/combined_credits")
     suspend fun getPersonCombinedCredits(
         @Path("person_id") personId: Int,
@@ -714,6 +721,22 @@ data class TmdbPersonResponse(
 )
 
 @JsonClass(generateAdapter = true)
+data class TmdbPopularPeopleResponse(
+    @Json(name = "results") val results: List<TmdbPopularPerson>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbPopularPerson(
+    @Json(name = "id") val id: Int,
+    @Json(name = "name") val name: String? = null,
+    @Json(name = "popularity") val popularity: Double? = null,
+    @Json(name = "known_for_department") val knownForDepartment: String? = null,
+    @Json(name = "known_for") val knownFor: List<TmdbDiscoverResult>? = null,
+    @Json(name = "profile_path") val profilePath: String? = null,
+    @Json(name = "adult") val adult: Boolean? = null
+)
+
+@JsonClass(generateAdapter = true)
 data class TmdbPersonCreditsResponse(
     @Json(name = "cast") val cast: List<TmdbPersonCreditCast>? = null,
     @Json(name = "crew") val crew: List<TmdbPersonCreditCrew>? = null
@@ -735,7 +758,9 @@ data class TmdbPersonCreditCast(
     @Json(name = "vote_average") val voteAverage: Double? = null,
     @Json(name = "vote_count") val voteCount: Int? = null,
     @Json(name = "overview") val overview: String? = null,
-    @Json(name = "genre_ids") val genreIds: List<Int>? = null
+    @Json(name = "genre_ids") val genreIds: List<Int>? = null,
+    @Json(name = "adult") val adult: Boolean? = null,
+    @Json(name = "softcore") val softcore: Boolean? = null
 )
 
 @JsonClass(generateAdapter = true)

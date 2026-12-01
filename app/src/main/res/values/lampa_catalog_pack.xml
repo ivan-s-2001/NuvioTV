@@ -9,4 +9,6 @@
     <string name="lampa_catalog_pack_convert">Convert to custom Discover</string>
     <string name="lampa_home_released_title">Home-released titles only</string>
     <string name="lampa_home_released_subtitle">TMDB collections: hide upcoming series and recent movies without a known home release. Does not verify streaming availability.</string>
+    <string name="lampa_actor_directory_context">Open the actor recipe as a separate collection folder.</string>
+    <string name="lampa_actor_directory_empty">No matching filmographies found.</string>
 </resources>

@@ -9,4 +9,6 @@
     <string name="lampa_catalog_pack_convert">Преобразовать в обычный каталог</string>
     <string name="lampa_home_released_title">Только вышедшие для домашнего просмотра</string>
     <string name="lampa_home_released_subtitle">Коллекции TMDB: скрывать будущие сериалы и недавние фильмы без домашнего релиза. Не проверяет наличие источника воспроизведения.</string>
+    <string name="lampa_actor_directory_context">Откройте подборку актёров отдельной папкой коллекции.</string>
+    <string name="lampa_actor_directory_empty">Подходящие фильмографии не найдены.</string>
 </resources>

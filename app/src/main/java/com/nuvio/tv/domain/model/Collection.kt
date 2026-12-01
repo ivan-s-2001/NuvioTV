@@ -96,7 +96,7 @@ enum class TraktSortHow(val value: String) {
 
 /** Dedicated TMDB endpoints, distinct from Discover sorting. */
 enum class TmdbCatalogFeed {
-    TRENDING_DAY, TRENDING_WEEK, TOP_RATED, UPCOMING, NOW_PLAYING, POPULAR, HOME_RELEASES
+    TRENDING_DAY, TRENDING_WEEK, TOP_RATED, UPCOMING, NOW_PLAYING, POPULAR, HOME_RELEASES, POPULAR_ACTORS
 }
 
 @Immutable
