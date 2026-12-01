@@ -94,6 +94,11 @@ enum class TraktSortHow(val value: String) {
     }
 }
 
+/** Dedicated TMDB endpoints, distinct from Discover sorting. */
+enum class TmdbCatalogFeed {
+    TRENDING_DAY, TRENDING_WEEK, TOP_RATED, UPCOMING, NOW_PLAYING, POPULAR, HOME_RELEASES
+}
+
 @Immutable
 data class TmdbCollectionFilters(
     val withGenres: String? = null,
@@ -113,8 +118,21 @@ data class TmdbCollectionFilters(
     val year: Int? = null,
     val watchRegion: String? = null,
     val withWatchProviders: String? = null,
-    val withoutWatchProviders: String? = null
-)
+    val withoutWatchProviders: String? = null,
+    val catalogFeed: TmdbCatalogFeed? = null
+) {
+    // Preserve row keys of previously saved Discover sources.
+    override fun hashCode(): Int {
+        val legacy = listOf(
+            withGenres, withoutGenres, releaseDateGte, releaseDateLte,
+            voteAverageGte, voteAverageLte, voteCountGte, withOriginalLanguage,
+            withOriginCountry, withKeywords, withoutKeywords, withCompanies,
+            withoutCompanies, withNetworks, year, watchRegion, withWatchProviders,
+            withoutWatchProviders
+        ).fold(0) { hash, field -> hash * 31 + (field?.hashCode() ?: 0) }
+        return catalogFeed?.let { legacy * 31 + it.name.hashCode() } ?: legacy
+    }
+}
 
 @Immutable
 data class CollectionFolder(

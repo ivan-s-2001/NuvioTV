@@ -136,8 +136,8 @@ fun CollectionManagementScreen(
         else -> null
     }
 
-    LaunchedEffect(uiState.isLoading, uiState.showImportDialog, collectionToDelete, pendingFocusTarget, uiState.collections.size) {
-        if (uiState.isLoading || uiState.showImportDialog || collectionToDelete != null) return@LaunchedEffect
+    LaunchedEffect(uiState.isLoading, uiState.showImportDialog, collectionToDelete, pendingFocusTarget, uiState.collections.size, uiState.isInstallingCatalogPack) {
+        if (uiState.isLoading || uiState.isInstallingCatalogPack || uiState.showImportDialog || collectionToDelete != null) return@LaunchedEffect
         val target = pendingFocusTarget ?: if (!hasAppliedInitialFocus) {
             lastFocusedTarget ?: "new"
         } else {
@@ -283,7 +283,7 @@ fun CollectionManagementScreen(
                 ) {
                     Text(stringResource(R.string.collections_import))
                 }
-                val packInstalled = uiState.collections.any { it.id == LampaCatalogPack.ID }
+                val packInstalled = LampaCatalogPack.isCurrent(uiState.collections)
                 if (!packInstalled) {
                     NuvioButton(
                         onClick = {
@@ -296,6 +296,7 @@ fun CollectionManagementScreen(
                         Text(stringResource(when {
                             uiState.isInstallingCatalogPack -> R.string.lampa_catalog_pack_adding
                             uiState.catalogPackFailed -> R.string.lampa_catalog_pack_retry
+                            uiState.collections.any { it.id == LampaCatalogPack.ID } -> R.string.lampa_catalog_pack_update
                             else -> R.string.lampa_catalog_pack_add
                         }))
                     }

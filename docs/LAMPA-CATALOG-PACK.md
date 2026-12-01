@@ -17,3 +17,9 @@ Core daily/weekly trending, actual top_rated/upcoming endpoints, rolling 90-day 
 ## Acceptance
 
 Unit tests added for deterministic IDs, international scope, source ID namespaces, core date windows, Likhtar thresholds. Run fullDebug compilation, unit tests, import/export regression, repeated installation, profile isolation, and Android TV focus/navigation and live result checks before merge. This change is not a claim of passing build or live testing.
+
+## Native live feeds (second stage)
+
+The new Current folder maps the exact eight main() endpoints and the nowPlaying() home-release variant from [Lampa TMDB source](https://github.com/yumata/lampa-source/blob/d5e729f76a37d440aabb2964300da93c3fc67336/src/core/api/sources/tmdb.js#L120). The latter uses release_date.gte/lte with today's date and today minus 90 days, with_release_type=4|5|6, popularity.desc. It is not a playback availability check. The original releasedFilter() 180-day per-film release_dates verification, caching and request coalescing are still pending. Native hide-unreleased preference remains in effect, including the Upcoming tab. Existing packs gain the folder only on an explicit update, preserving custom folders. Titles remain Russian. The local debug signing fallback does not alter release signing or explicit key paths.
+
+Visual audit references: full/start_new.scss uses poster width 17em and title 4em (responsive variants); card.scss uses width 12.75em and 1em corner radius; menu.scss uses 0.9em vertical padding and 1em corner radius; selectbox/item.scss uses 1.5em by 2em padding. These are source CSS values, not measured screen pixels. Nuvio UI is not being replaced. Compilation, live TMDB requests, and TV focus tests are pending.

@@ -7,6 +7,11 @@ package com.nuvio.tv.domain.model
  */
 object LampaCatalogPack {
     const val ID = "nuvio-lampa-catalogs-v1"
+    const val NEWS_FOLDER_ID = "$ID-current"
+
+    fun isCurrent(collections: List<Collection>): Boolean = collections.any { collection ->
+        collection.id == ID && collection.folders.any { it.id == NEWS_FOLDER_ID }
+    }
 
     private val movie = TmdbCollectionMediaType.MOVIE
     private val tv = TmdbCollectionMediaType.TV
@@ -57,6 +62,22 @@ object LampaCatalogPack {
             source("Комедийные сериалы", tv, dates.copy(withGenres = "35")))
     }
 
+    private fun feed(title: String, type: TmdbCollectionMediaType, feed: TmdbCatalogFeed) =
+        source(title, type, TmdbCollectionFilters(catalogFeed = feed))
+
+    fun currentFolder(): CollectionFolder = folder(
+        "current", "Актуальное",
+        feed("Сейчас в кино", movie, TmdbCatalogFeed.NOW_PLAYING),
+        feed("Домашние релизы за 90 дней", movie, TmdbCatalogFeed.HOME_RELEASES),
+        feed("Тренды дня — фильмы", movie, TmdbCatalogFeed.TRENDING_DAY),
+        feed("Тренды недели — фильмы", movie, TmdbCatalogFeed.TRENDING_WEEK),
+        feed("Скоро — фильмы", movie, TmdbCatalogFeed.UPCOMING),
+        feed("Популярные фильмы", movie, TmdbCatalogFeed.POPULAR),
+        feed("Тренды недели — сериалы", tv, TmdbCatalogFeed.TRENDING_WEEK),
+        feed("Лучшие фильмы TMDB", movie, TmdbCatalogFeed.TOP_RATED),
+        feed("Лучшие сериалы TMDB", tv, TmdbCatalogFeed.TOP_RATED)
+    )
+
     fun create(): Collection {
         val ordinary = TmdbCollectionFilters(withoutGenres = "16")
         val russian = ordinary.copy(withOriginalLanguage = "ru")
@@ -66,6 +87,7 @@ object LampaCatalogPack {
             pinToTop = false,
             showAllTab = false,
             folders = listOf(
+                currentFolder(),
                 folder("movies", "Фильмы",
                     source("Популярное", movie, ordinary),
                     source("По дате премьеры", movie, ordinary, TmdbCollectionSort.RELEASE_DATE_DESC.value)),

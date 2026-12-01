@@ -227,7 +227,13 @@ android {
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("release")
+            // Keep explicit signing and the original local release key when available.
+            // A fresh clone can otherwise be built with the Android debug key.
+            signingConfig = if (releaseStoreFilePath == null && !file("../nuviotv.jks").isFile) {
+                signingConfigs.getByName("debug")
+            } else {
+                signingConfigs.getByName("release")
+            }
             isDebuggable = parseBooleanProperty(providers.gradleProperty("debuggable").orNull)
             isMinifyEnabled = false
 

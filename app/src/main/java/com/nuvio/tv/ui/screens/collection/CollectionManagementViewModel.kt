@@ -73,12 +73,12 @@ class CollectionManagementViewModel @Inject constructor(
     fun installLampaCatalogPack() {
         val state = _uiState.value
         if (state.isLoading || state.isInstallingCatalogPack || state.movingCollectionKey != null ||
-            state.collections.any { it.id == LampaCatalogPack.ID }
+            LampaCatalogPack.isCurrent(state.collections)
         ) return
         _uiState.update { it.copy(isInstallingCatalogPack = true, catalogPackFailed = false) }
         viewModelScope.launch {
             try {
-                if (collectionsDataStore.addCollectionIfAbsent(LampaCatalogPack.create())) {
+                if (collectionsDataStore.addCollectionIfAbsent(LampaCatalogPack.create(), LampaCatalogPack.NEWS_FOLDER_ID)) {
                     collectionSyncService.triggerPush()
                 }
             } catch (ce: CancellationException) {

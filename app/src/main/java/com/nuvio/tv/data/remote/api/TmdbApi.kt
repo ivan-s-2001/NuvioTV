@@ -160,6 +160,27 @@ interface TmdbApi {
         @Query("api_key") apiKey: String
     ): Response<TmdbNetworkDetailsResponse>
 
+    // feedPath is selected only by the typed catalog feed resolver.
+    @GET("{feed_path}")
+    suspend fun getCatalogFeed(
+        @Path(value = "feed_path", encoded = true) feedPath: String,
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String,
+        @Query("page") page: Int
+    ): Response<TmdbDiscoverResponse>
+
+    @GET("discover/movie")
+    suspend fun discoverHomeReleases(
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String,
+        @Query("page") page: Int,
+        @Query("release_date.gte") releaseDateGte: String,
+        @Query("release_date.lte") releaseDateLte: String,
+        @Query("with_release_type") releaseType: String = "4|5|6",
+        @Query("sort_by") sortBy: String = "popularity.desc",
+        @Query("include_adult") includeAdult: Boolean = false
+    ): Response<TmdbDiscoverResponse>
+
     @GET("discover/movie")
     suspend fun discoverMovies(
         @Query("api_key") apiKey: String,

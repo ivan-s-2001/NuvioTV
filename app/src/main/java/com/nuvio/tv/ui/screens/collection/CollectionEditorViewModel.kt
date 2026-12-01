@@ -789,6 +789,7 @@ class CollectionEditorViewModel @Inject constructor(
                 tmdbMediaType = mediaType,
                 tmdbMediaBoth = false,
                 tmdbSortBy = sortBy,
+                tmdbFilters = it.tmdbFilters.copy(catalogFeed = null),
                 tmdbCompanyResults = emptyList(),
                 tmdbCollectionResults = emptyList(),
                 tmdbSearchError = null

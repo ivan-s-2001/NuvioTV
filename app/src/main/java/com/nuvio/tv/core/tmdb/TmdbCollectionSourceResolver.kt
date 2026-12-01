@@ -17,6 +17,7 @@ import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.TmdbCollectionMediaType
+import com.nuvio.tv.domain.model.TmdbCatalogFeed
 import com.nuvio.tv.domain.model.TmdbCollectionSort
 import com.nuvio.tv.domain.model.TmdbCollectionSource
 import com.nuvio.tv.domain.model.TmdbCollectionSourceType
@@ -227,7 +228,52 @@ class TmdbCollectionSourceResolver @Inject constructor(
         )
     }
 
+    private suspend fun resolveCatalogFeed(
+        source: TmdbCollectionSource,
+        feed: TmdbCatalogFeed,
+        language: String,
+        page: Int
+    ): CatalogRow {
+        val type = source.mediaType.value
+        val response = if (feed == TmdbCatalogFeed.HOME_RELEASES) {
+            require(source.mediaType == TmdbCollectionMediaType.MOVIE)
+            val today = LocalDate.now()
+            tmdbApi.discoverHomeReleases(
+                apiKey = BuildConfig.TMDB_API_KEY,
+                language = language,
+                page = page,
+                releaseDateGte = today.minusDays(90).toString(),
+                releaseDateLte = today.toString()
+            )
+        } else {
+            val path = when (feed) {
+                TmdbCatalogFeed.TRENDING_DAY -> "trending/$type/day"
+                TmdbCatalogFeed.TRENDING_WEEK -> "trending/$type/week"
+                TmdbCatalogFeed.TOP_RATED -> "$type/top_rated"
+                TmdbCatalogFeed.POPULAR -> "$type/popular"
+                TmdbCatalogFeed.NOW_PLAYING -> {
+                    require(source.mediaType == TmdbCollectionMediaType.MOVIE)
+                    "movie/now_playing"
+                }
+                TmdbCatalogFeed.UPCOMING -> {
+                    require(source.mediaType == TmdbCollectionMediaType.MOVIE)
+                    "movie/upcoming"
+                }
+                TmdbCatalogFeed.HOME_RELEASES -> error("Handled above")
+            }
+            tmdbApi.getCatalogFeed(path, BuildConfig.TMDB_API_KEY, language, page)
+        }
+        val body = response.body()?.takeIf { response.isSuccessful }
+            ?: error(string(R.string.tmdb_error_discover_no_data))
+        val current = body.page ?: page
+        val items = body.results.orEmpty().mapNotNull { it.toPreview(source.mediaType) }.distinctBy { it.id }
+        return row(source, current, current < (body.totalPages ?: current) && items.isNotEmpty(), items)
+    }
+
     private suspend fun resolveDiscover(source: TmdbCollectionSource, language: String, page: Int): CatalogRow {
+        if (source.sourceType == TmdbCollectionSourceType.DISCOVER) {
+            source.filters.catalogFeed?.let { return resolveCatalogFeed(source, it, language, page) }
+        }
         val mediaType = if (source.sourceType == TmdbCollectionSourceType.NETWORK) {
             TmdbCollectionMediaType.TV
         } else {

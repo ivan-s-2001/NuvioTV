@@ -15,6 +15,7 @@ import com.nuvio.tv.domain.model.CollectionSource
 import com.nuvio.tv.domain.model.FolderViewMode
 import com.nuvio.tv.domain.model.PosterShape
 import com.nuvio.tv.domain.model.TmdbCollectionFilters
+import com.nuvio.tv.domain.model.TmdbCatalogFeed
 import com.nuvio.tv.domain.model.TmdbCollectionMediaType
 import com.nuvio.tv.domain.model.TmdbCollectionSort
 import com.nuvio.tv.domain.model.TmdbCollectionSource
@@ -81,12 +82,22 @@ class CollectionsDataStore @Inject constructor(
     }
 
     /** Atomically add a built-in catalog without replacing user collections. */
-    suspend fun addCollectionIfAbsent(collection: Collection): Boolean {
+    suspend fun addCollectionIfAbsent(collection: Collection, newFolderId: String? = null): Boolean {
         var added = false
         store().edit { prefs ->
             val current = parseCollections(prefs[collectionsKey])
-            if (current.none { it.id == collection.id }) {
-                prefs[collectionsKey] = gson.toJson((current + collection).map { it.toSerializable() })
+            val existing = current.firstOrNull { it.id == collection.id }
+            val newFolder = collection.folders.firstOrNull { it.id == newFolderId }
+            val updated = when {
+                existing == null -> current + collection
+                newFolder != null && existing.folders.none { it.id == newFolder.id } ->
+                    current.map {
+                        if (it.id == existing.id) it.copy(folders = it.folders + newFolder) else it
+                    }
+                else -> null
+            }
+            if (updated != null) {
+                prefs[collectionsKey] = gson.toJson(updated.map { it.toSerializable() })
                 added = true
             }
         }
@@ -274,7 +285,8 @@ class CollectionsDataStore @Inject constructor(
         val year: Int? = null,
         val watchRegion: String? = null,
         val withWatchProviders: String? = null,
-        val withoutWatchProviders: String? = null
+        val withoutWatchProviders: String? = null,
+        val catalogFeed: String? = null
     )
 
     @androidx.annotation.Keep
@@ -366,7 +378,8 @@ class CollectionsDataStore @Inject constructor(
         year = year,
         watchRegion = watchRegion,
         withWatchProviders = withWatchProviders,
-        withoutWatchProviders = withoutWatchProviders
+        withoutWatchProviders = withoutWatchProviders,
+        catalogFeed = catalogFeed?.name
     )
 
     private fun SerializableCollection.toDomain() = Collection(
@@ -474,6 +487,7 @@ class CollectionsDataStore @Inject constructor(
         year = year,
         watchRegion = watchRegion,
         withWatchProviders = withWatchProviders,
-        withoutWatchProviders = withoutWatchProviders
+        withoutWatchProviders = withoutWatchProviders,
+        catalogFeed = catalogFeed?.let { name -> TmdbCatalogFeed.entries.firstOrNull { it.name == name } }
     )
 }

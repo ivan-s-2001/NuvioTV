@@ -4,4 +4,7 @@
     <string name="lampa_catalog_pack_added">Catalogs added</string>
     <string name="lampa_catalog_pack_adding">Adding catalogs…</string>
     <string name="lampa_catalog_pack_retry">Retry catalog import</string>
+    <string name="lampa_catalog_pack_update">Update catalogs</string>
+    <string name="lampa_catalog_pack_fixed">Built-in feed: filters and sort are defined by the endpoint.</string>
+    <string name="lampa_catalog_pack_convert">Convert to custom Discover</string>
 </resources>

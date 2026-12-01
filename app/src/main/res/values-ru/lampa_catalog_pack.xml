@@ -4,4 +4,7 @@
     <string name="lampa_catalog_pack_added">Каталог добавлен</string>
     <string name="lampa_catalog_pack_adding">Добавление…</string>
     <string name="lampa_catalog_pack_retry">Повторить импорт</string>
+    <string name="lampa_catalog_pack_update">Обновить каталог</string>
+    <string name="lampa_catalog_pack_fixed">Готовая подборка: фильтрация и сортировка определяются источником.</string>
+    <string name="lampa_catalog_pack_convert">Преобразовать в обычный каталог</string>
 </resources>
