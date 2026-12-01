@@ -324,6 +324,8 @@ object NetworkModule {
                 .addInterceptor(TmdbApiMirrorInterceptor(listOf(
                     "https://apitmdb.cub.black/3/".toHttpUrl(),
                     "https://apitmdb.cub.best/3/".toHttpUrl(),
+                    "https://apitmdb.durex.monster/3/".toHttpUrl(),
+                    "https://apitmdb.cubnotrip.top/3/".toHttpUrl(),
                     "https://lampa.byskaz.ru/tmdb/api/3/".toHttpUrl()
                 ), context.getSharedPreferences("tmdb_mirrors", Context.MODE_PRIVATE)))
                 .build())
