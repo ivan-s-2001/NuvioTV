@@ -667,25 +667,15 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
             )
         }
         fun slotShuffled(rows: List<CatalogRow>, filter: (MetaPreview) -> Boolean, currentOrder: List<String>): List<MetaPreview> {
-            val totalCatalogs = rows.size.coerceAtLeast(1)
-            val baseSlot = 7 / totalCatalogs
-            val remainder = 7 % totalCatalogs
-            val seen = mutableSetOf<String>()
-            val result = mutableListOf<MetaPreview>()
-            rows.forEachIndexed { index, row ->
-                val slot = baseSlot + if (index < remainder) 1 else 0
-                val existing = currentOrder.filter { id -> row.items.any { it.id == id } }
-                val byId = row.items.filter(filter).associateBy { it.id }
-                val ordered = existing.mapNotNull { byId[it] }
-                val new = stableHeroCandidates(
-                    row = row,
-                    candidates = byId.values.filter { it.id !in existing }
-                )
-                // Filter out duplicates but keep taking until slot is filled
-                val unique = (ordered + new).filter { seen.add(it.id) }
-                result += unique.take(slot)
+            val candidates = rows.map { row ->
+                val byIdentity = row.items.filter(filter).associateBy(::heroSlotIdentity)
+                val existing = currentOrder.mapNotNull { byIdentity[it] }
+                val existingIds = existing.map(::heroSlotIdentity).toSet()
+                val remaining = stableHeroCandidates(row,
+                    byIdentity.values.filter { heroSlotIdentity(it) !in existingIds })
+                existing + remaining
             }
-            return result
+            return allocateHeroSlots(candidates)
         }
 
         val currentHeroOrder = heroItemOrder
@@ -759,7 +749,7 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
         if (rows == fullRowsFiltered) rows else fullRowsFiltered
     }
 
-    heroItemOrder = baseHeroItems.map { it.id }
+    heroItemOrder = baseHeroItems.map(::heroSlotIdentity)
 
     val (computedHomeRows, nextGridItems) = withContext(Dispatchers.Default) {
         val presentedCollections = savedCollections.map { collection ->
