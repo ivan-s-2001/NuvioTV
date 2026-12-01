@@ -47,7 +47,7 @@ class EmbeddedAddonInterceptor(
         val home: Boolean = true, val search: Boolean = false, val keyword: String? = null
     )
     private val gson = com.google.gson.GsonBuilder().serializeNulls().create()
-    private data class CacheEntry(val value: JsonObject, val expires: Long)
+    private data class CacheEntry(val value: JsonObject, val expires: Long, val staleUntil: Long)
     private val cache = object : LinkedHashMap<String, CacheEntry>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CacheEntry>?) =
             size > 200
@@ -234,7 +234,7 @@ class EmbeddedAddonInterceptor(
         if (type !in listOf("movie", "series") || !Regex("tmdb:[0-9]+").matches(id))
             return mapOf("meta" to null)
         val tm = if (type == "movie") "movie" else "tv"
-        val data = tmdb("$tm/${id.substringAfter(':')}", mapOf("append_to_response" to "external_ids,credits,videos"))
+        val data = tmdb("$tm/${id.substringAfter(':')}", mapOf("append_to_response" to "external_ids,credits,videos,images", "include_image_language" to "ru,en,null"))
         val meta = preview(data, type)?.toMutableMap() ?: return mapOf("meta" to null)
         data.getAsJsonObject("external_ids")?.string("imdb_id")?.let { meta["imdb_id"] = it }
         data.getAsJsonArray("genres")?.let { genres ->
@@ -244,6 +244,17 @@ class EmbeddedAddonInterceptor(
             meta["cast"] = cast.take(20).mapNotNull { it.asJsonObject.string("name") }
         }
         data.string("status")?.let { meta["status"] = it }
+        val logos = data.getAsJsonObject("images")?.getAsJsonArray("logos")
+            ?.mapNotNull { it.takeIf { el -> el.isJsonObject }?.asJsonObject }.orEmpty()
+        val logo = logos.sortedWith(compareBy<JsonObject> {
+            when (it.string("iso_639_1")) { "ru" -> 0; "en" -> 1; else -> 2 }
+        }.thenByDescending { it.string("vote_average")?.toDoubleOrNull() ?: 0.0 })
+            .firstNotNullOfOrNull { it.string("file_path") }
+        logo?.let { meta["logo"] = "https://image.tmdb.org/t/p/w500$it" }
+        data.getAsJsonArray("production_countries")?.let { countries ->
+            val names = countries.mapNotNull { it.asJsonObject.string("name") }
+            if (names.isNotEmpty()) meta["country"] = names.joinToString(", ")
+        }
         data.getAsJsonObject("videos")?.getAsJsonArray("results")?.let { trailers ->
             meta["trailers"] = trailers.mapNotNull { item ->
                 val video = item.asJsonObject
@@ -295,11 +306,19 @@ class EmbeddedAddonInterceptor(
         val key = endpoint + "?" + params.toSortedMap()
         val now = System.currentTimeMillis()
         synchronized(cache) { cache[key]?.takeIf { it.expires > now }?.let { return it.value } }
-        val data = upstream.newCall(Request.Builder().url(url).build()).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("TMDB HTTP " + response.code)
-            JsonParser.parseString(response.body?.string() ?: throw IOException("Missing response")).asJsonObject
+        val data = try {
+            upstream.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                if (!response.isSuccessful) throw IOException("TMDB HTTP " + response.code)
+                val body = response.body ?: throw IOException("Missing response")
+                val source = body.source()
+                if (source.request(4L * 1024 * 1024 + 1)) throw IOException("TMDB response too large")
+                JsonParser.parseString(source.readUtf8()).asJsonObject
+            }
+        } catch (error: IOException) {
+            synchronized(cache) { cache[key]?.takeIf { it.staleUntil > now }?.let { return it.value } }
+            throw error
         }
-        synchronized(cache) { cache[key] = CacheEntry(data, now + 15 * 60 * 1000L) }
+        synchronized(cache) { cache[key] = CacheEntry(data, now + 15 * 60 * 1000L, now + 24 * 60 * 60 * 1000L) }
         return data
     }
 
