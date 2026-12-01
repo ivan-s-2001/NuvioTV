@@ -4,6 +4,8 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -35,8 +37,10 @@ internal fun GridHero(item: MetaPreview, modifier: Modifier = Modifier) {
         backdrop = item.backdropUrl,
         imageUrl = item.backdropUrl ?: item.poster
     )
-    Box(modifier.fillMaxWidth().height(220.dp)) {
-        Crossfade(targetState = preview.backdrop, modifier = Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.72f).fillMaxSize()) { url ->
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+    val heroHeight = (maxWidth * 0.25f).coerceIn(140.dp, 220.dp)
+    Box(Modifier.fillMaxWidth().height(heroHeight)) {
+        Crossfade(targetState = preview.backdrop, modifier = Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.72f).fillMaxHeight()) { url ->
             AsyncImage(model = url, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
         ModernHeroGradientLayer(NuvioTheme.colors.Background, { false }, Modifier.fillMaxSize())
@@ -47,4 +51,5 @@ internal fun GridHero(item: MetaPreview, modifier: Modifier = Modifier) {
             modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.58f).padding(NuvioTheme.spacing.md)
         )
     }
+}
 }
