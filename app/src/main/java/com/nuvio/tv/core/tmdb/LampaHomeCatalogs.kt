@@ -66,6 +66,32 @@ internal object LampaHomeCatalogs {
             "discover/$tmdbType", mapOf("with_keywords" to keywordId.toString()))
     }
 
+    /** Time-based rows from Lampa tmdb.js category(), with year-relative bounds. */
+    fun timeRows(today: Calendar = Calendar.getInstance()): List<Row> {
+        val year = today.get(Calendar.YEAR)
+        return listOf("movie", "series").flatMap { mediaType ->
+            val movie = mediaType == "movie"
+            val path = if (movie) "discover/movie" else "discover/tv"
+            val yearKey = if (movie) "primary_release_year" else "first_air_date_year"
+            val dateKey = if (movie) "primary_release_date" else "first_air_date"
+            val dateRange = mapOf(
+                "$dateKey.lte" to "${year - 2}-12-31",
+                "$dateKey.gte" to "${year - 7}-01-01"
+            )
+            listOf(
+                Row("last-year-$mediaType", mediaType,
+                    if (movie) "Last year's movies" else "Last year's series",
+                    path, mapOf(yearKey to (year - 1).toString())),
+                Row("rewatch-$mediaType", mediaType,
+                    if (movie) "Movies worth rewatching" else "Series worth rewatching",
+                    path, dateRange),
+                Row("high-rated-$mediaType", mediaType,
+                    if (movie) "Highly rated movies" else "Highly rated series",
+                    path, dateRange + mapOf("vote_average.gte" to "8", "vote_average.lte" to "9"))
+            )
+        }
+    }
+
     fun genre(mediaType: String, genreId: Int, title: String): Row {
         require(mediaType == "movie" || mediaType == "series")
         require(genreId > 0)
