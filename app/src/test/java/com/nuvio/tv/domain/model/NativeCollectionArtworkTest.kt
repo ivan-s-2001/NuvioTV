@@ -43,4 +43,13 @@ class NativeCollectionArtworkTest {
         val result = NativeCollectionArtwork.apply(collection, listOf(row(item(2), item(1))), false, previous)
         assertEquals(previous, result)
     }
+    @Test fun `generated covers avoid custom artwork regardless of folder order`() {
+        val custom = folder.copy(id = "custom", coverImageUrl = item(1).background)
+        for (folders in listOf(listOf(folder, custom), listOf(custom, folder))) {
+            val result = NativeCollectionArtwork.apply(collection.copy(folders = folders),
+                listOf(row(item(1), item(2))), false)
+            assertEquals(item(2).background, result.folders.first { it.id == folder.id }.coverImageUrl)
+            assertEquals(custom, result.folders.first { it.id == custom.id })
+        }
+    }
 }
