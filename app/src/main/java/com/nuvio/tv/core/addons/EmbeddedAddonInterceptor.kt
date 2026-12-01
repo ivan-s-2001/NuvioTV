@@ -44,7 +44,8 @@ class EmbeddedAddonInterceptor(
     private data class Recipe(
         val group: String, val type: String, val id: String, val name: String,
         val endpoint: String, val filters: Map<String, String> = emptyMap(),
-        val home: Boolean = true, val search: Boolean = false, val keyword: String? = null
+        val home: Boolean = true, val search: Boolean = false, val keyword: String? = null,
+        val provider: String? = null, val region: String = "US"
     )
     private val gson = com.google.gson.GsonBuilder().serializeNulls().create()
     private data class CacheEntry(val value: JsonObject, val expires: Long, val staleUntil: Long)
@@ -57,8 +58,9 @@ class EmbeddedAddonInterceptor(
         val date = today()
         fun addRow(group: String, type: String, id: String, name: String,
                    endpoint: String, filters: Map<String, String> = emptyMap(),
-                   home: Boolean = true, search: Boolean = false, keyword: String? = null) {
-            add(Recipe(group, type, id, name, endpoint, filters, home, search, keyword))
+                   home: Boolean = true, search: Boolean = false, keyword: String? = null,
+                   provider: String? = null, region: String = "US") {
+            add(Recipe(group, type, id, name, endpoint, filters, home, search, keyword, provider, region))
         }
         for (type in listOf("movie", "series")) {
             val tm = if (type == "movie") "movie" else "tv"
@@ -72,6 +74,18 @@ class EmbeddedAddonInterceptor(
             addRow("discovery", type, "recent", "Новинки · $suffix", "discover/$tm",
                 released + ("$dateField.gte" to date.minusDays(90).toString()))
             addRow("discovery", type, "search", "Поиск · $suffix", "search/$tm", home = false, search = true)
+            for ((provider, label, region) in listOf(
+                Triple("Netflix", "Netflix", "US"), Triple("Disney Plus", "Disney+", "US"),
+                Triple("Amazon Prime Video", "Prime Video", "US"), Triple("Apple TV", "Apple TV", "US"),
+                Triple("Max", "HBO Max", "US"), Triple("Hulu", "Hulu", "US"),
+                Triple("Kinopoisk", "Кинопоиск", "RU"), Triple("Okko", "Okko", "RU"),
+                Triple("ivi", "Иви", "RU"), Triple("Wink", "Wink", "RU"),
+                Triple("KION", "KION", "RU"), Triple("Premier", "Premier", "RU"),
+                Triple("START", "START", "RU"))) {
+                addRow("studios", type, "provider-" + provider.lowercase(java.util.Locale.ROOT).replace(' ', '-'),
+                    "$label · $suffix ($region)", "discover/$tm", released,
+                    home = false, provider = provider, region = region)
+            }
             addRow("collections", type, "last-year", "Лучшее за прошлый год · $suffix", "discover/$tm",
                 released + mapOf("$dateField.gte" to "${date.year - 1}-01-01",
                     "$dateField.lte" to "${date.year - 1}-12-31", "vote_count.gte" to "100",
@@ -171,7 +185,7 @@ class EmbeddedAddonInterceptor(
                     val search = (extra["search"] ?: request.url.queryParameter("search")).orEmpty().trim()
                     reply(request, 200, catalog(recipe, skip, search))
                 }
-                group == "discovery" && path.size == 4 && path[1] == "meta" ->
+                path.size == 4 && path[1] == "meta" ->
                     reply(request, 200, metadata(path[2], path[3].removeSuffix(".json")))
                 else -> reply(request, 404, mapOf("error" to "Unknown resource"))
             }
@@ -192,10 +206,10 @@ class EmbeddedAddonInterceptor(
             else -> "Аниме"
         }
         val resources = mutableListOf<Any>("catalog")
-        if (group == "discovery") resources.add(mapOf("name" to "meta",
+        resources.add(mapOf("name" to "meta",
             "types" to listOf("movie", "series"), "idPrefixes" to listOf("tmdb:")))
         return mapOf(
-            "id" to "local.nuvio.ultimate.$group", "version" to "0.2.0", "name" to "Ultimate · $name",
+            "id" to "local.nuvio.ultimate.$group", "version" to "0.3.0", "name" to "Ultimate · $name",
             "description" to "Динамические каталоги TMDB, встроенные в Nuvio. Без внешнего сервера.",
             "language" to "ru", "types" to listOf("movie", "series"), "resources" to resources,
             "catalogs" to recipes().filter { it.group == group }.map { row ->
@@ -217,7 +231,27 @@ class EmbeddedAddonInterceptor(
                 ?.asJsonObject?.string("id") ?: return mapOf("metas" to emptyList<Any>())
             mapOf("with_keywords" to id)
         }.orEmpty()
-        val params = row.filters + keywordFilters + ("page" to (skip / PAGE_SIZE + 1).toString()) +
+        val providerFilters = row.provider?.let { provider ->
+            val tm = if (row.type == "movie") "movie" else "tv"
+            val aliases = when (provider) {
+                "Max" -> listOf("Max", "HBO Max")
+                "Apple TV" -> listOf("Apple TV", "Apple TV Plus", "Apple TV+")
+                "Kinopoisk" -> listOf("Kinopoisk", "Кинопоиск")
+                "ivi" -> listOf("ivi", "Иви")
+                else -> listOf(provider)
+            }
+            val entries = tmdb("watch/providers/$tm", mapOf("watch_region" to row.region))
+                .getAsJsonArray("results")?.filter { it.isJsonObject }.orEmpty()
+            val ids = entries.mapNotNull { entry ->
+                val item = entry.asJsonObject
+                if (aliases.any { it.equals(item.string("provider_name"), ignoreCase = true) })
+                    item.string("provider_id") else null
+            }.distinct()
+            if (ids.isEmpty()) return mapOf("metas" to emptyList<Any>())
+            mapOf("with_watch_providers" to ids.joinToString("|"),
+                "watch_region" to row.region, "with_watch_monetization_types" to "flatrate|free|ads")
+        }.orEmpty()
+        val params = row.filters + keywordFilters + providerFilters + ("page" to (skip / PAGE_SIZE + 1).toString()) +
             if (row.search) mapOf("query" to search.take(200)) else emptyMap()
         val data = tmdb(row.endpoint, params + ("include_adult" to "false"))
         if ((data.string("total_pages")?.toIntOrNull() ?: 500) < skip / PAGE_SIZE + 1)
