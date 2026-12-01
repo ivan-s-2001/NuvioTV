@@ -126,7 +126,8 @@ class MetaDetailsViewModel @Inject constructor(
     private val itemId: String = savedStateHandle["itemId"] ?: ""
     private val isServerItem = ServerItemRef.isServerId(itemId)
     private val itemType: String = savedStateHandle["itemType"] ?: ""
-    private val preferredAddonBaseUrl: String? = savedStateHandle["addonBaseUrl"]
+    private val preferredAddonBaseUrl: String? = savedStateHandle.get<String>("addonBaseUrl")
+        ?.takeUnless { com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.isNative(it) }
 
     private val _uiState = MutableStateFlow(MetaDetailsUiState())
     private val shuffleVisit = System.nanoTime()

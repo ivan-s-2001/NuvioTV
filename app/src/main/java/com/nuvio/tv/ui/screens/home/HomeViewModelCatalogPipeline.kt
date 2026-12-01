@@ -130,8 +130,11 @@ internal fun HomeViewModel.observeTmdbSettingsPipeline() {
 @OptIn(FlowPreview::class)
 internal fun HomeViewModel.observeInstalledAddonsPipeline() {
     viewModelScope.launch {
-        combine(addonRepository.getInstalledAddons(), serverCatalog.addons) { installed, servers ->
-            installed.enabledAddons() + servers
+        combine(addonRepository.getInstalledAddons(), serverCatalog.addons,
+            collectionsDataStore.collections, tmdbSettingsDataStore.settings) { installed, servers, collections, settings ->
+            com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.appendTo(
+                installed.enabledAddons() + servers, collections, settings
+            )
         }
             .distinctUntilChanged()
             .collectLatest { addons ->
