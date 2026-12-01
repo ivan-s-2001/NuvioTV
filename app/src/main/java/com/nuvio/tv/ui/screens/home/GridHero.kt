@@ -34,6 +34,12 @@ internal fun GridHero(item: MetaPreview, modifier: Modifier = Modifier, compact:
         runtimeText = formatHeroRuntime(item.runtime),
         imdbText = heroRating(item)?.text,
         ratingIsTmdb = heroRating(item)?.isTmdb == true,
+        ageRatingText = item.ageRating,
+        statusText = item.status,
+        countryText = item.country,
+        languageText = item.language,
+        mdbListRatings = item.mdbListRatings,
+        mdbListRatingOrder = item.mdbListRatingOrder,
         genres = item.genres.take(3).asStable(),
         poster = item.poster,
         backdrop = item.backdropUrl,
@@ -43,7 +49,7 @@ internal fun GridHero(item: MetaPreview, modifier: Modifier = Modifier, compact:
     val expandedHeight = (maxWidth * 0.25f).coerceIn(140.dp, 220.dp)
     val heroHeight by animateDpAsState(if (compact) 112.dp else expandedHeight, label = "gridHeroHeight")
     Box(Modifier.fillMaxWidth().height(heroHeight)) {
-        Crossfade(targetState = preview.backdrop, modifier = Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.72f).fillMaxHeight()) { url ->
+        Crossfade(targetState = preview.imageUrl, modifier = Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.72f).fillMaxHeight()) { url ->
             AsyncImage(model = url, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
         ModernHeroGradientLayer(NuvioTheme.colors.Background, { false }, Modifier.fillMaxSize())
