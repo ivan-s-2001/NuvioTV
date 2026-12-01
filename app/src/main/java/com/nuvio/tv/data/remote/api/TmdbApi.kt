@@ -145,6 +145,13 @@ interface TmdbApi {
         @Query("language") language: String? = null
     ): Response<TmdbSeasonResponse>
 
+    @GET("person/popular")
+    suspend fun getPopularHomePeople(
+        @Query("api_key") apiKey: String,
+        @Query("language") language: String,
+        @Query("page") page: Int = 1
+    ): Response<TmdbPopularHomePeopleResponse>
+
     @GET("person/{person_id}")
     suspend fun getPersonDetails(
         @Path("person_id") personId: Int,
@@ -652,6 +659,7 @@ data class TmdbKeywordSearchResult(
 @JsonClass(generateAdapter = true)
 data class TmdbDiscoverResult(
     @Json(name = "id") val id: Int,
+    @Json(name = "adult") val adult: Boolean? = null,
     @Json(name = "title") val title: String? = null,
     @Json(name = "name") val name: String? = null,
     @Json(name = "original_title") val originalTitle: String? = null,
@@ -710,6 +718,7 @@ data class TmdbPersonCreditsResponse(
 @JsonClass(generateAdapter = true)
 data class TmdbPersonCreditCast(
     @Json(name = "id") val id: Int,
+    @Json(name = "adult") val adult: Boolean? = null,
     @Json(name = "title") val title: String? = null,
     @Json(name = "name") val name: String? = null,
     @Json(name = "original_title") val originalTitle: String? = null,
@@ -795,4 +804,20 @@ data class TmdbNetworkDetailsResponse(
     @Json(name = "homepage") val homepage: String? = null,
     @Json(name = "logo_path") val logoPath: String? = null,
     @Json(name = "origin_country") val originCountry: String? = null
+)
+
+
+@JsonClass(generateAdapter = true)
+data class TmdbPopularHomePeopleResponse(
+    @Json(name = "results") val results: List<TmdbPopularHomePerson>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbPopularHomePerson(
+    @Json(name = "id") val id: Int,
+    @Json(name = "name") val name: String? = null,
+    @Json(name = "popularity") val popularity: Double? = null,
+    @Json(name = "known_for_department") val knownForDepartment: String? = null,
+    @Json(name = "known_for") val knownFor: List<TmdbDiscoverResult>? = null,
+    @Json(name = "adult") val adult: Boolean? = null
 )
