@@ -362,8 +362,9 @@ class CatalogOrderViewModel @Inject constructor(
                 combine(
                     addonRepository.getInstalledAddons(),
                     serverCatalog.addons,
-                ) { installed, servers ->
-                    installed.enabledAddons() + servers
+                    com.nuvio.tv.core.tmdb.LampaNativeHome.people
+                ) { installed, servers, people ->
+                    com.nuvio.tv.core.tmdb.LampaNativeHome.withCatalogs(installed.enabledAddons() + servers, people)
                 },
                 collectionsDataStore.collections,
                 layoutPreferenceDataStore.homeCatalogOrderKeys,
