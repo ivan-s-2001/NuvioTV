@@ -13,4 +13,10 @@
     <string name="lampa_actor_directory_empty">Подходящие фильмографии не найдены.</string>
     <string name="lampa_tmdb_key_missing">Не задан API-ключ TMDB. Укажите TMDB_API_KEY в local.properties и пересоберите APK.</string>
     <string name="lampa_tmdb_load_failed">Не удалось загрузить встроенные каталоги TMDB: %1$s</string>
+    <string name="lampa_filter_language">Язык оригинала</string>
+    <string name="lampa_filter_year">Год</string>
+    <string name="lampa_filter_rating">Рейтинг</string>
+    <string name="lampa_filter_country">Страна производства</string>
+    <string name="lampa_filter_reset">Сбросить фильтры</string>
+    <string name="lampa_filter_next_page">Следующая страница</string>
 </resources>

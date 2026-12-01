@@ -21,6 +21,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import com.nuvio.tv.domain.model.NativeDiscoverFilters
+import com.nuvio.tv.domain.model.NativeDiscoverOptions
+import com.nuvio.tv.domain.model.NativeLampaHomeCatalogs
+import com.nuvio.tv.domain.model.TmdbCollectionMediaType
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -105,6 +111,7 @@ internal fun DiscoverSection(
     onSelectType: (String) -> Unit,
     onSelectCatalog: (String) -> Unit,
     onSelectGenre: (String?) -> Unit,
+    onSetNativeFilters: (NativeDiscoverFilters) -> Unit = {},
     onLoadMore: () -> Unit,
     onItemLongPress: (MetaPreview, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
@@ -112,6 +119,9 @@ internal fun DiscoverSection(
     val selectedCatalog = uiState.discoverCatalogs.firstOrNull { it.key == uiState.selectedDiscoverCatalogKey }
     val filteredCatalogs = uiState.discoverCatalogs.filter { it.type == uiState.selectedDiscoverType }
     val genres = selectedCatalog?.genres.orEmpty()
+    val nativeAdvanced = selectedCatalog?.let { NativeLampaHomeCatalogs.isNative(it.addonBaseUrl) && it.genres.isNotEmpty() } == true
+    val native = uiState.nativeDiscoverFilters
+    val nativeGenres = NativeLampaHomeCatalogs.genreOptions(if (uiState.selectedDiscoverType == "series") TmdbCollectionMediaType.TV else TmdbCollectionMediaType.MOVIE)
     var expandedPicker by remember { mutableStateOf<String?>(null) }
     val filterFocusRequester = remember { FocusRequester() }
     var gridHasFocus by remember { mutableStateOf(false) }
@@ -184,7 +194,7 @@ internal fun DiscoverSection(
                 blockFocus = blockFilterFocus
             )
 
-            if (genres.isNotEmpty()) DiscoverDropdownPicker(
+            if (!nativeAdvanced && genres.isNotEmpty()) DiscoverDropdownPicker(
                 modifier = Modifier.weight(1f),
                 title = stringResource(R.string.discover_filter_genre),
                 value = selectedGenreLabel,
@@ -201,6 +211,14 @@ internal fun DiscoverSection(
                     onSelectGenre(option.value.takeUnless { it == "__default__" })
                     expandedPicker = null
                 },
+                blockFocus = blockFilterFocus
+            )
+        }
+
+        if (nativeAdvanced) {
+            NativeDiscoverFilterControls(
+                filters = native, genres = nativeGenres, expandedPicker = expandedPicker,
+                onExpanded = { expandedPicker = it }, onChange = onSetNativeFilters,
                 blockFocus = blockFilterFocus
             )
         }
@@ -262,7 +280,7 @@ internal fun DiscoverSection(
                     onItemLongPress = { item ->
                         onItemLongPress(item, selectedCatalog?.addonBaseUrl ?: "")
                     },
-                    filterKey = "${uiState.selectedDiscoverType}|${uiState.selectedDiscoverCatalogKey}|${uiState.selectedDiscoverGenre}"
+                    filterKey = "${uiState.selectedDiscoverType}|${uiState.selectedDiscoverCatalogKey}|${uiState.selectedDiscoverGenre}|${native.toArgs()}"
                 )
                 }
             }
@@ -276,13 +294,96 @@ internal fun DiscoverSection(
             }
 
             uiState.discoverInitialized && !uiState.discoverLoading && selectedCatalog != null -> {
-                EmptyScreenState(
+                if (uiState.discoverHasMore && !uiState.discoverLoadingMore) {
+                    NativeFilterChip(stringResource(R.string.lampa_filter_next_page), onLoadMore)
+                } else if (uiState.discoverLoadingMore) LoadingIndicator()
+                else EmptyScreenState(
                     title = stringResource(R.string.discover_empty_no_content_title),
                     subtitle = stringResource(R.string.discover_empty_no_content_subtitle),
                     icon = Icons.Default.Search
                 )
             }
         }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun NativeDiscoverFilterControls(
+    filters: NativeDiscoverFilters,
+    genres: Map<String, String>,
+    expandedPicker: String?,
+    onExpanded: (String?) -> Unit,
+    onChange: (NativeDiscoverFilters) -> Unit,
+    blockFocus: Boolean
+) {
+    val any = stringResource(R.string.discover_genre_default)
+    val countries = remember { NativeDiscoverOptions.countries.map { it to NativeDiscoverOptions.countryLabel(it) }.sortedBy { it.second } }
+    val years = remember { NativeDiscoverOptions.years() }
+    fun toggle(set: Set<String>, value: String): Set<String> = if (value in set) set - value else set + value
+    fun yearLabel(value: String) = value.replace(":", "–")
+    fun ratingLabel(value: String) = if ("-" in value) value.replace("-", "–") else "$value+"
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+        DiscoverDropdownPicker(Modifier.weight(1f), stringResource(R.string.discover_filter_genre),
+            filters.genres.mapNotNull { genres[it] }.joinToString(", ").ifBlank { any }, null,
+            expandedPicker == "native_genres", genres.map { (id, name) ->
+                DiscoverOption((if (id in filters.genres) "✓  " else "") + name, id)
+            }, { onExpanded(if (it) "native_genres" else null) },
+            { onChange(filters.copy(genres = toggle(filters.genres, it.value))) }, blockFocus)
+        DiscoverDropdownPicker(Modifier.weight(1f), stringResource(R.string.lampa_filter_language),
+            filters.languages.mapNotNull { NativeDiscoverOptions.languages[it] }.joinToString(", ").ifBlank { any }, null,
+            expandedPicker == "native_languages", NativeDiscoverOptions.languages.map { (id, name) ->
+                DiscoverOption((if (id in filters.languages) "✓  " else "") + name, id)
+            }, { onExpanded(if (it) "native_languages" else null) },
+            { onChange(filters.copy(languages = toggle(filters.languages, it.value))) }, blockFocus)
+        DiscoverDropdownPicker(Modifier.weight(1f), stringResource(R.string.lampa_filter_year),
+            filters.year?.let(::yearLabel) ?: any, filters.year ?: "__any__",
+            expandedPicker == "native_year", listOf(DiscoverOption(any, "__any__")) +
+                years.map { DiscoverOption(yearLabel(it), it) },
+            { onExpanded(if (it) "native_year" else null) },
+            { onChange(filters.copy(year = it.value.takeUnless { v -> v == "__any__" })); onExpanded(null) }, blockFocus)
+        DiscoverDropdownPicker(Modifier.weight(1f), stringResource(R.string.lampa_filter_rating),
+            filters.rating?.let(::ratingLabel) ?: any, filters.rating ?: "__any__",
+            expandedPicker == "native_rating", listOf(DiscoverOption(any, "__any__")) +
+                NativeDiscoverOptions.ratings.map { DiscoverOption(ratingLabel(it), it) },
+            { onExpanded(if (it) "native_rating" else null) },
+            { onChange(filters.copy(rating = it.value.takeUnless { v -> v == "__any__" })); onExpanded(null) }, blockFocus)
+        DiscoverDropdownPicker(Modifier.weight(1f), stringResource(R.string.lampa_filter_country),
+            filters.country?.let(NativeDiscoverOptions::countryLabel) ?: any, filters.country ?: "__any__",
+            expandedPicker == "native_country", listOf(DiscoverOption(any, "__any__")) +
+                countries.map { DiscoverOption(it.second, it.first) },
+            { onExpanded(if (it) "native_country" else null) },
+            { onChange(filters.copy(country = it.value.takeUnless { v -> v == "__any__" })); onExpanded(null) }, blockFocus)
+    }
+    if (!filters.isEmpty) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)) {
+            item("reset") { NativeFilterChip(stringResource(R.string.lampa_filter_reset), { onChange(NativeDiscoverFilters()) }, blockFocus) }
+            items(filters.genres.sorted(), key = { "genre:$it" }) { id ->
+                NativeFilterChip("${genres[id] ?: id} ×", { onChange(filters.copy(genres = filters.genres - id)) }, blockFocus)
+            }
+            items(filters.languages.sorted(), key = { "lang:$it" }) { id ->
+                NativeFilterChip("${NativeDiscoverOptions.languages[id] ?: id} ×", { onChange(filters.copy(languages = filters.languages - id)) }, blockFocus)
+            }
+            filters.year?.let { value -> item("year") { NativeFilterChip("${yearLabel(value)} ×", { onChange(filters.copy(year = null)) }, blockFocus) } }
+            filters.rating?.let { value -> item("rating") { NativeFilterChip("${ratingLabel(value)} ×", { onChange(filters.copy(rating = null)) }, blockFocus) } }
+            filters.country?.let { value -> item("country") { NativeFilterChip("${NativeDiscoverOptions.countryLabel(value)} ×", { onChange(filters.copy(country = null)) }, blockFocus) } }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun NativeFilterChip(label: String, onClick: () -> Unit, blockFocus: Boolean = false) {
+    Card(onClick = onClick,
+        modifier = if (blockFocus) Modifier.focusProperties { canFocus = false } else Modifier,
+        shape = CardDefaults.shape(shape = RoundedCornerShape(14.dp)),
+        colors = CardDefaults.colors(containerColor = NuvioTheme.colors.BackgroundCard,
+            focusedContainerColor = NuvioTheme.colors.FocusBackground),
+        border = CardDefaults.border(focusedBorder = Border(
+            border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs), shape = RoundedCornerShape(14.dp))),
+        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)) {
+        Text(label, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            color = NuvioTheme.colors.TextPrimary, style = MaterialTheme.typography.labelMedium)
     }
 }
 

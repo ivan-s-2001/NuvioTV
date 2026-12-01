@@ -36,6 +36,7 @@ data class SearchUiState(
     val selectedDiscoverType: String = "movie",
     val selectedDiscoverCatalogKey: String? = null,
     val selectedDiscoverGenre: String? = null,
+    val nativeDiscoverFilters: com.nuvio.tv.domain.model.NativeDiscoverFilters = com.nuvio.tv.domain.model.NativeDiscoverFilters(),
     val discoverResults: List<MetaPreview> = emptyList(),
     val pendingDiscoverResults: List<MetaPreview> = emptyList(),
     val discoverHasMore: Boolean = true,

@@ -125,6 +125,10 @@ fun DiscoverScreen(
                     discoverFocusedItemIndex = 0
                     viewModel.onEvent(SearchEvent.SelectDiscoverGenre(it))
                 },
+                onSetNativeFilters = {
+                    discoverFocusedItemIndex = 0
+                    viewModel.onEvent(SearchEvent.SetNativeDiscoverFilters(it))
+                },
                 onLoadMore = { viewModel.onEvent(SearchEvent.LoadNextDiscoverResults) },
                 onItemLongPress = { item, addonBaseUrl ->
                     viewModel.posterOptions.show(item, addonBaseUrl)

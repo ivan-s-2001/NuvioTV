@@ -140,6 +140,7 @@ class SearchViewModel @Inject constructor(
                             selectedDiscoverType = "movie",
                             selectedDiscoverCatalogKey = null,
                             selectedDiscoverGenre = null,
+                            nativeDiscoverFilters = com.nuvio.tv.domain.model.NativeDiscoverFilters(),
                             discoverResults = emptyList(),
                             pendingDiscoverResults = emptyList(),
                             discoverHasMore = true,
@@ -247,6 +248,7 @@ class SearchViewModel @Inject constructor(
             is SearchEvent.SelectDiscoverType -> selectDiscoverType(event.type)
             is SearchEvent.SelectDiscoverCatalog -> selectDiscoverCatalog(event.catalogKey)
             is SearchEvent.SelectDiscoverGenre -> selectDiscoverGenre(event.genre)
+            is SearchEvent.SetNativeDiscoverFilters -> setNativeDiscoverFilters(event.filters)
             SearchEvent.LoadNextDiscoverResults -> loadNextDiscoverResults()
             SearchEvent.Retry -> {
                 // An explicit retry must refetch even though nothing about the request changed.
@@ -976,6 +978,7 @@ class SearchViewModel @Inject constructor(
                 selectedDiscoverType = selectedType,
                 selectedDiscoverCatalogKey = selectedCatalog?.key,
                 selectedDiscoverGenre = selectedGenre,
+                nativeDiscoverFilters = com.nuvio.tv.domain.model.NativeDiscoverFilters(),
                 discoverInitialized = true,
                 discoverLoading = false,
                 discoverResults = emptyList(),
@@ -1005,6 +1008,7 @@ class SearchViewModel @Inject constructor(
                 selectedDiscoverType = type,
                 selectedDiscoverCatalogKey = selectedCatalog?.key,
                 selectedDiscoverGenre = selectedGenre,
+                nativeDiscoverFilters = com.nuvio.tv.domain.model.NativeDiscoverFilters(),
                 discoverResults = emptyList(),
                 pendingDiscoverResults = emptyList(),
                 discoverPage = 1,
@@ -1026,6 +1030,7 @@ class SearchViewModel @Inject constructor(
                 selectedDiscoverCatalogKey = catalog.key,
                 selectedDiscoverType = catalog.type,
                 selectedDiscoverGenre = null,
+                nativeDiscoverFilters = com.nuvio.tv.domain.model.NativeDiscoverFilters(),
                 discoverResults = emptyList(),
                 pendingDiscoverResults = emptyList(),
                 discoverPage = 1,
@@ -1035,6 +1040,17 @@ class SearchViewModel @Inject constructor(
         viewModelScope.launch {
             discoverSelectionDataStore.setSelectedCatalogKey(catalog.key)
         }
+        fetchDiscoverContent(reset = true)
+    }
+
+    private fun setNativeDiscoverFilters(filters: com.nuvio.tv.domain.model.NativeDiscoverFilters) {
+        val state = _uiState.value
+        val catalog = state.discoverCatalogs.firstOrNull { it.key == state.selectedDiscoverCatalogKey } ?: return
+        if (!com.nuvio.tv.domain.model.NativeLampaHomeCatalogs.isNative(catalog.addonBaseUrl) || catalog.genres.isEmpty()) return
+        if (state.nativeDiscoverFilters == filters) return
+        _uiState.update { it.copy(nativeDiscoverFilters = filters, selectedDiscoverGenre = null,
+            discoverResults = emptyList(), pendingDiscoverResults = emptyList(), discoverPage = 1,
+            discoverHasMore = true, discoverLoading = true, discoverLoadingMore = false) }
         fetchDiscoverContent(reset = true)
     }
 
@@ -1108,7 +1124,8 @@ class SearchViewModel @Inject constructor(
             val skip = if (currentPage <= 1) 0 else (currentPage - 1) * selectedCatalog.skipStep
             val visibleCountBeforeRequest = state.discoverResults.size
             val extraArgs = buildMap<String, String> {
-                state.selectedDiscoverGenre?.takeIf { it.isNotBlank() }?.let { put("genre", it) }
+                if (nativeCatalog) putAll(state.nativeDiscoverFilters.toArgs())
+                else state.selectedDiscoverGenre?.takeIf { it.isNotBlank() }?.let { put("genre", it) }
             }
 
             catalogRepository.getCatalog(
