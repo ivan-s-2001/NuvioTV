@@ -103,7 +103,7 @@ class CatalogRepositoryImpl @Inject constructor(
                     nextSkip = if (supportsSkip && rawItemCount > 0) skip + rawItemCount else skip,
                     extraArgs = extraArgs
                 )
-                emit(NetworkResult.Success(catalogRow))
+                emit(NetworkResult.Success(com.nuvio.tv.core.extensions.NativeExtensions.registry.decorateCatalog(catalogRow)))
             }
             is NetworkResult.Error -> {
                 Log.w(
