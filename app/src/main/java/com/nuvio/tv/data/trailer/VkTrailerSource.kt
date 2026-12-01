@@ -27,7 +27,9 @@ internal fun selectVkTrailerSource(
     // An adaptive manifest may exceed a finite height cap. Until the player
     // enforces that cap for VK manifests, only use it for an unrestricted request.
     if (maxHeight == Int.MAX_VALUE) {
-        return files["hls"]?.takeIf(::validUrl)?.let { TrailerPlaybackSource(videoUrl = it) }
+        return listOf("hls", "hls_live", "hls_live_ondemand", "hls_live_playback")
+            .firstNotNullOfOrNull { key -> files[key]?.takeIf(::validUrl) }
+            ?.let { TrailerPlaybackSource(videoUrl = it) }
     }
     return null
 }
