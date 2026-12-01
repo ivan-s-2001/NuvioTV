@@ -147,7 +147,6 @@ fun LibraryScreen(
     val activityContext = LocalContext.current
     val scope = rememberCoroutineScope()
     var showDeleteConfirm by remember(uiState.showManageDialog) { mutableStateOf(false) }
-    var showOverview by rememberSaveable { mutableStateOf(true) }
     var expandedPicker by remember { mutableStateOf<String?>(null) }
     var selectedViewMode by rememberSaveable { mutableStateOf(LibraryViewMode.Saved) }
     val servers by serversViewModel.servers.collectAsState()
@@ -405,51 +404,16 @@ fun LibraryScreen(
         if (viewMode == LibraryViewMode.Saved) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
-                    item {
-                        Button(onClick = { showOverview = true }) {
-                            Text(stringResource(R.string.library_type_all))
-                        }
-                    }
                     items(uiState.listTabs, key = { it.key }) { tab ->
-                        Button(onClick = {
+                        Button(colors = ButtonDefaults.colors(containerColor = if (uiState.selectedListKey == tab.key) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.BackgroundCard, contentColor = if (uiState.selectedListKey == tab.key) NuvioTheme.colors.Background else NuvioTheme.colors.TextPrimary), onClick = {
                             viewModel.onSelectListTab(tab.key)
-                            showOverview = false
+                            expandedPicker = null
                         }) {
                             Text(tab.localizedTitle())
                         }
                     }
                 }
             }
-            if (showOverview && uiState.listTabs.isNotEmpty() && uiState.allItems.isNotEmpty()) {
-                uiState.listTabs.forEach { tab ->
-                    val entries = uiState.allItems.filter { tab.key in it.listKeys }
-                        .distinctBy { "${it.type}:${it.id}" }.take(20)
-                    if (entries.isNotEmpty()) {
-                        item(key = "overview:${tab.key}", span = { GridItemSpan(maxLineSpan) }) {
-                            Column(verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
-                                Text(tab.localizedTitle(), style = MaterialTheme.typography.titleLarge)
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)) {
-                                    items(entries, key = { "${it.type}:${it.id}" }) { entry ->
-                                        val preview = entry.toMetaPreview()
-                                        GridContentCard(
-                                            item = preview,
-                                            posterCardStyle = posterCardStyle,
-                                            isWatched = if (entry.type in listOf("series", "tv")) entry.id in watchedSeriesIds else entry.id in watchedMovieIds,
-                                            showLabel = true,
-                                            onFocused = { viewModel.prefetchMetaOnFocus(entry.id, entry.type) },
-                                            onClick = {
-                                                HeroBackdropState.update(viewModel.getCachedBackdrop(entry.id, entry.type))
-                                                onNavigateToDetail(entry.id, entry.type, entry.addonBaseUrl)
-                                            },
-                                            onLongPress = { viewModel.posterOptions.show(preview, entry.addonBaseUrl) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 LibrarySelectorsRow(
                     sourceMode = uiState.sourceMode,
@@ -560,7 +524,6 @@ fun LibraryScreen(
                         viewModel.posterOptions.show(previewForLongPress, item.addonBaseUrl)
                     }
                 )
-            }
             }
         } else if (viewMode == LibraryViewMode.Servers) {
             libraryServerContent(
