@@ -155,6 +155,10 @@ internal fun DiscoverSection(
             color = if (showBuiltInHeader) NuvioTheme.colors.TextPrimary else Color.Transparent
         )
 
+        uiState.discoverResults.getOrNull(focusedItemIndex)?.let { item ->
+            com.nuvio.tv.ui.screens.home.GridHero(item)
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
