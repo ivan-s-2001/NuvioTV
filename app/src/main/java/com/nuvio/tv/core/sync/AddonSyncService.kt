@@ -1,5 +1,7 @@
 package com.nuvio.tv.core.sync
 
+import com.nuvio.tv.core.addons.EmbeddedAddonInterceptor
+
 import android.util.Log
 import com.nuvio.tv.core.auth.AuthManager
 import com.nuvio.tv.core.profile.ProfileManager
@@ -51,6 +53,7 @@ class AddonSyncService @Inject constructor(
             }
 
             val localUrls = addonPreferences.installedAddonUrls.first()
+                .filterNot(EmbeddedAddonInterceptor::isEmbeddedUrl)
             val userSetNames = addonPreferences.userSetNames.first()
             val enabledStates = addonPreferences.addonEnabledStates.first()
             Log.d(TAG, "pushToRemote: localUrls count=${localUrls.size} for profile $profileId")
@@ -106,22 +109,25 @@ class AddonSyncService @Inject constructor(
                     .decodeList<SupabaseAddon>()
             }
 
-            val nameMap = mutableMapOf<String, String>()
-            val enabledMap = mutableMapOf<String, Boolean>()
-            remoteAddons.forEach { addon ->
+            val nameMap = addonPreferences.userSetNames.first()
+                .filterKeys(EmbeddedAddonInterceptor::isEmbeddedUrl).toMutableMap()
+            val enabledMap = addonPreferences.addonEnabledStates.first()
+                .filterKeys(EmbeddedAddonInterceptor::isEmbeddedUrl).toMutableMap()
+            val externalAddons = remoteAddons.filterNot { EmbeddedAddonInterceptor.isEmbeddedUrl(it.url) }
+            externalAddons.forEach { addon ->
                 val canonicalUrl = canonicalizeUrl(addon.url)
                 if (!addon.name.isNullOrBlank()) {
                     nameMap[canonicalUrl] = addon.name
                 }
                 enabledMap[canonicalUrl] = addon.enabled
             }
-            if (remoteAddons.isNotEmpty()) {
+            if (externalAddons.isNotEmpty()) {
                 addonPreferences.setUserSetNames(nameMap)
                 addonPreferences.setAddonEnabledStates(enabledMap)
             }
 
             Result.success(
-                remoteAddons
+                externalAddons
                 .sortedBy { it.sortOrder }
                 .map { it.url }
             )
