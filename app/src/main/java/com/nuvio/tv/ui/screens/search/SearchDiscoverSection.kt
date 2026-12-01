@@ -128,6 +128,7 @@ internal fun DiscoverSection(
     var expandedPicker by remember { mutableStateOf<String?>(null) }
     val filterFocusRequester = remember { FocusRequester() }
     var gridHasFocus by remember { mutableStateOf(false) }
+    val gridReturnRequester = remember { FocusRequester() }
 
     androidx.activity.compose.BackHandler(enabled = gridHasFocus) {
         try { filterFocusRequester.requestFocus() } catch (_: Exception) {}
@@ -173,7 +174,10 @@ internal fun DiscoverSection(
         ) {
             DiscoverDropdownPicker(
                 modifier = Modifier.weight(1f)
-                    .focusRequester(filterFocusRequester),
+                    .focusRequester(filterFocusRequester)
+                    .focusProperties {
+                        if (uiState.discoverResults.isNotEmpty()) down = gridReturnRequester
+                    },
                 title = stringResource(R.string.discover_filter_type),
                 value = selectedTypeLabel,
                 selectedValue = kind.name,
@@ -256,6 +260,7 @@ internal fun DiscoverSection(
                     onItemLongPress = { item ->
                         onItemLongPress(item, selectedCatalog?.addonBaseUrl ?: "")
                     },
+                    gridReturnRequester = gridReturnRequester,
                     filterKey = "${kind.name}|${native.toArgs()}"
                 )
                 }
@@ -589,7 +594,8 @@ internal fun DiscoverGrid(
     onLoadMore: () -> Unit,
     onItemClick: (Int, MetaPreview) -> Unit,
     onItemLongPress: (MetaPreview) -> Unit = {},
-    filterKey: String = ""
+    filterKey: String = "",
+    gridReturnRequester: FocusRequester? = null
 ) {
     val restoreFocusRequester = remember { FocusRequester() }
     val gridState = rememberLazyGridState()
@@ -709,6 +715,7 @@ internal fun DiscoverGrid(
                     drawRect(brush = Brush.verticalGradient(listOf(fadeColor, fadeColor.copy(alpha = 0f)), endY = fadeHeight), size = androidx.compose.ui.geometry.Size(size.width, fadeHeight))
                 }
             }
+            .then(if (gridReturnRequester != null) Modifier.focusRequester(gridReturnRequester) else Modifier)
             .focusRestorer { focusedItemRequester }
             .dpadVerticalFastScroll(
                 scrollableState = gridState,
