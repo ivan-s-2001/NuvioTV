@@ -15,6 +15,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -27,7 +28,7 @@ internal object LampaNativeHome {
     fun rows() = LampaHomeCatalogs.main() +
         LampaHomeCatalogs.main(onlyReleased = true).first().copy(
             id = "digital-releases", title = "Digital releases"
-        )
+        ) + LampaHomeCatalogs.thematicRows()
 
     fun addon(): Addon? {
         if (BuildConfig.TMDB_API_KEY.isBlank()) return null
@@ -37,7 +38,7 @@ internal object LampaNativeHome {
             catalogs = rows().map { row ->
                 CatalogDescriptor(
                     type = ContentType.fromString(row.mediaType),
-                    rawType = row.mediaType, id = row.id, name = row.title,
+                    rawType = row.mediaType, id = row.id, name = title(row),
                     extra = listOf(CatalogExtra(name = "skip")),
                     pageSize = PAGE_SIZE, showInHome = true,
                     hasExplicitShowInHome = true, extraSupported = listOf("skip")
@@ -48,8 +49,33 @@ internal object LampaNativeHome {
         )
     }
 
+    private fun title(row: LampaHomeCatalogs.Row): String {
+        if (Locale.getDefault().language != "ru") return row.title
+        return when (row.id) {
+            "now-playing" -> "Сейчас смотрят"
+            "movie-day" -> "Сегодня в тренде"
+            "movie-week" -> "В тренде за неделю"
+            "upcoming" -> "Скоро в кино"
+            "popular-movie" -> "Популярные фильмы"
+            "popular-tv" -> "Популярные сериалы"
+            "top-movie" -> "Лучшие фильмы"
+            "top-tv" -> "Лучшие сериалы"
+            "digital-releases" -> "Цифровые новинки"
+            "genre-movie-28" -> "Боевики"
+            "genre-movie-35" -> "Комедии"
+            "genre-movie-878" -> "Фантастика"
+            "genre-movie-53" -> "Триллеры"
+            "genre-series-18" -> "Драматические сериалы"
+            "genre-series-10765" -> "Фантастика и фэнтези"
+            "keyword-movie-9882" -> "Космос"
+            "keyword-movie-10349" -> "Выживание"
+            "keyword-movie-703" -> "Детективы"
+            else -> row.title
+        }
+    }
+
     fun withCatalogs(addons: List<Addon>): List<Addon> =
-        addons.filterNot { it.id == ID } + listOfNotNull(addon())
+        listOfNotNull(addon()) + addons.filterNot { it.id == ID }
 }
 
 @Singleton
