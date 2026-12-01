@@ -1,0 +1,74 @@
+package com.nuvio.tv.core.addons
+
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.LocalDate
+
+class EmbeddedAddonInterceptorTest {
+    private val requests = mutableListOf<okhttp3.HttpUrl>()
+    private fun client(): OkHttpClient {
+        val upstream = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            requests.add(request.url)
+            val payload = """{"results":[{"id":123,"title":"Фильм","poster_path":"/test.jpg","release_date":"2026-01-01"},{"id":124,"adult":true,"title":"Hidden"}]}"""
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK")
+                .body(payload.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        return OkHttpClient.Builder().addInterceptor(
+            EmbeddedAddonInterceptor(upstream, "test-key", { LocalDate.of(2026, 12, 2) })
+        ).build()
+    }
+    private fun get(client: OkHttpClient, url: String): JsonObject =
+        client.newCall(Request.Builder().url(url).build()).execute().use {
+            assertEquals(200, it.code)
+            JsonParser.parseString(it.body!!.string()).asJsonObject
+        }
+
+    @Test fun manifestsAreLocalAndUnique() {
+        val client = client()
+        val manifests = EmbeddedAddonInterceptor.defaults.map { get(client, it + "/manifest.json") }
+        assertEquals(4, manifests.map { it["id"].asString }.distinct().size)
+        assertTrue(manifests.all { it.getAsJsonArray("catalogs").size() > 0 })
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test fun digitalReleaseWindowIsDynamicAndIdsAreCompatible() {
+        val data = get(client(), EmbeddedAddonInterceptor.DISCOVERY + "/catalog/movie/digital.json")
+        val url = requests.single()
+        assertEquals("4|5|6", url.queryParameter("with_release_type"))
+        assertEquals("2026-12-02", url.queryParameter("release_date.lte"))
+        assertEquals("2026-09-03", url.queryParameter("release_date.gte"))
+        assertEquals("ru-RU", url.queryParameter("language"))
+        val metas = data.getAsJsonArray("metas")
+        assertEquals("tmdb:123", metas[0].asJsonObject["id"].asString)
+        assertTrue(metas[1].isJsonNull)
+    }
+
+    @Test fun paginationAndSearchPreserveEncodedArguments() {
+        val client = client()
+        get(client, EmbeddedAddonInterceptor.DISCOVERY + "/catalog/movie/search/search=Tom%20%26%20Jerry&skip=20.json")
+        assertEquals("Tom & Jerry", requests.single().queryParameter("query"))
+        assertEquals("2", requests.single().queryParameter("page"))
+    }
+
+    @Test fun catalogResultsAreCached() {
+        val client = client()
+        repeat(2) { get(client, EmbeddedAddonInterceptor.DISCOVERY + "/catalog/movie/digital.json") }
+        assertEquals(1, requests.size)
+    }
+
+    @Test fun unknownResourceNeverLeavesDevice() {
+        client().newCall(Request.Builder().url(EmbeddedAddonInterceptor.DISCOVERY + "/unknown").build())
+            .execute().use { assertEquals(404, it.code) }
+        assertTrue(requests.isEmpty())
+    }
+}
