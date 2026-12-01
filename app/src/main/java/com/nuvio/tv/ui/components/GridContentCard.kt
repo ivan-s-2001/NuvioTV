@@ -346,19 +346,12 @@ fun GridContentCard(
                     )
                 }
 
-                com.nuvio.tv.ui.util.heroRating(item)?.let { rating ->
-                    Text(
-                        text = (if (rating.isTmdb) "TMDB " else "IMDb ") + rating.text,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(NuvioTheme.spacing.sm)
-                            .background(Color.Black.copy(alpha = 0.78f), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 5.dp, vertical = 2.dp)
-                            .zIndex(2f)
-                    )
-                }
+                PosterRatingLabel(
+                    item = item,
+                    modifier = Modifier.align(Alignment.TopStart)
+                        .padding(NuvioTheme.spacing.sm)
+                        .zIndex(2f)
+                )
 
                 if (isWatched) {
                     WatchedMarker(
