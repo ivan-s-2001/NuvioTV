@@ -82,6 +82,25 @@ class EmbeddedAddonInterceptorTest {
         assertEquals("2025-12-31", requests.single().queryParameter("primary_release_date.lte"))
     }
 
+    @Test fun yearSelectionUsesRequestedYear() {
+        get(client(), EmbeddedAddonInterceptor.COLLECTIONS + "/catalog/movie/by-year/genre=1999.json")
+        assertEquals("1999-01-01", requests.single().queryParameter("primary_release_date.gte"))
+        assertEquals("1999-12-31", requests.single().queryParameter("primary_release_date.lte"))
+    }
+
+    @Test fun recentEpisodeCatalogUsesRollingWeek() {
+        get(client(), EmbeddedAddonInterceptor.DISCOVERY + "/catalog/series/recent-episodes.json")
+        assertEquals("2026-11-25", requests.single().queryParameter("air_date.gte"))
+        assertEquals("2026-12-02", requests.single().queryParameter("air_date.lte"))
+    }
+
+    @Test fun suggestedOrderLeavesExternalSlotsUnchanged() {
+        val first = EmbeddedAddonInterceptor.preferredHomeOrder[0]
+        val second = EmbeddedAddonInterceptor.preferredHomeOrder[1]
+        assertEquals(listOf(first, "external", second),
+            EmbeddedAddonInterceptor.suggestHomeOrder(listOf(second, "external", first)))
+    }
+
     @Test fun unknownResourceNeverLeavesDevice() {
         client().newCall(Request.Builder().url(EmbeddedAddonInterceptor.DISCOVERY + "/unknown").build())
             .execute().use { assertEquals(404, it.code) }
