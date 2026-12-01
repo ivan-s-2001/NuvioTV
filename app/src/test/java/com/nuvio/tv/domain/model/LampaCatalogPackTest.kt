@@ -56,6 +56,18 @@ class LampaCatalogPackTest {
     }
 
     @Test
+    fun `actor folders are persisted as dynamic recipes rather than hardcoded people`() {
+        val folders = LampaCatalogPack.actorFolders()
+        assertEquals(2, folders.size)
+        val sources = folders.map { it.sources.single() as TmdbCollectionSource }
+        assertEquals(listOf(TmdbCollectionMediaType.MOVIE, TmdbCollectionMediaType.TV),
+            sources.map { it.mediaType })
+        assertTrue(sources.all { it.tmdbId == null && it.filters.catalogFeed == TmdbCatalogFeed.POPULAR_ACTORS })
+        assertTrue(LampaCatalogPack.UPDATE_FOLDER_IDS.containsAll(folders.map { it.id }))
+        assertFalse(LampaCatalogPack.isCurrent(listOf(pack.copy(folders = pack.folders - folders.last()))))
+    }
+
+    @Test
     fun `core date ranges and Likhtar thresholds are preserved`() {
         for (start in listOf(2000, 2010, 2015)) {
             val sources = pack.folders.single { it.id == "${pack.id}-era-$start" }.sources.map { it as TmdbCollectionSource }

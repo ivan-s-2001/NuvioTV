@@ -106,6 +106,37 @@ class TmdbCollectionSourceResolverTest {
     }
 
     @Test
+    fun `actor directory expands live people once and caches prepared filmographies`() = runTest {
+        val api = mockk<TmdbApi>()
+        coEvery { api.getPopularPeople(any(), "en", 1) } returns Response.success(
+            com.nuvio.tv.data.remote.api.TmdbPopularPeopleResponse(
+                results = listOf(com.nuvio.tv.data.remote.api.TmdbPopularPerson(
+                    id = 42, name = "Actor", popularity = 12.0, knownForDepartment = "Acting",
+                    knownFor = listOf(TmdbDiscoverResult(id = 1))
+                ))
+            )
+        )
+        coEvery { api.getPersonCombinedCredits(42, any(), "en") } returns Response.success(
+            com.nuvio.tv.data.remote.api.TmdbPersonCreditsResponse(
+                cast = (1..6).map { id ->
+                    com.nuvio.tv.data.remote.api.TmdbPersonCreditCast(
+                        id = id, title = "Movie $id", mediaType = "movie",
+                        backdropPath = "/test.jpg", voteCount = 21,
+                        releaseDate = "2024-01-0$id"
+                    )
+                }
+            )
+        )
+        val resolver = TmdbCollectionSourceResolver(context, api, settings)
+        val first = resolver.resolveActorDirectory(TmdbCollectionMediaType.MOVIE)
+        assertEquals(42, first.single().first.tmdbId)
+        assertEquals((6 downTo 1).map { "tmdb:$it" }, first.single().second.items.map { it.id })
+        assertEquals(first, resolver.resolveActorDirectory(TmdbCollectionMediaType.MOVIE))
+        io.mockk.coVerify(exactly = 1) { api.getPopularPeople(any(), "en", 1) }
+        io.mockk.coVerify(exactly = 1) { api.getPersonCombinedCredits(42, any(), "en") }
+    }
+
+    @Test
     fun `list source maps items and pagination`() = runTest {
         val api = mockk<TmdbApi>()
         coEvery { api.getListDetails(44, any(), "en", 2) } returns Response.success(

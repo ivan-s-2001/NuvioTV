@@ -246,10 +246,10 @@ class FolderDetailViewModel @Inject constructor(
             val collections = collectionsDataStore.collections.first()
             val collection = collections.find { it.id == collectionId }
             val storedFolder = collection?.folders?.find { it.id == folderId }
-            var folder = storedFolder
+            var resolvedFolder = storedFolder
             val preparedRows = mutableMapOf<TmdbCollectionSource, CatalogRow>()
             val actorRecipe = storedFolder?.sources?.singleOrNull() as? TmdbCollectionSource
-            if (storedFolder != null && actorRecipe?.filters?.catalogFeed == com.nuvio.tv.domain.model.TmdbCatalogFeed.POPULAR_ACTORS) {
+            if (storedFolder != null && actorRecipe != null && actorRecipe.filters.catalogFeed == com.nuvio.tv.domain.model.TmdbCatalogFeed.POPULAR_ACTORS) {
                 val rows = try {
                     tmdbCollectionSourceResolver.resolveActorDirectory(actorRecipe.mediaType)
                 } catch (ce: kotlinx.coroutines.CancellationException) {
@@ -269,9 +269,10 @@ class FolderDetailViewModel @Inject constructor(
                     return@launch
                 }
                 preparedRows.putAll(rows)
-                folder = storedFolder.copy(sources = rows.map { it.first })
+                resolvedFolder = storedFolder.copy(sources = rows.map { it.first })
             }
 
+            val folder = resolvedFolder
             if (folder == null || folder.sources.isEmpty()) {
                 _uiState.update {
                     it.copy(
