@@ -24,6 +24,47 @@ private val TMDB_API_KEY = BuildConfig.TMDB_API_KEY
 class TmdbService @Inject constructor(
     private val tmdbApi: TmdbApi
 ) {
+    private val homePeopleMutex = Mutex()
+    private var homePeopleLoadedAt = 0L
+    private var homePeopleLanguage: String? = null
+
+    /** Lampa api.js partPersons: ascending popularity, Acting, known works, first ten. */
+    internal suspend fun refreshHomePeople(language: String) {
+        if (TMDB_API_KEY.isBlank()) return
+        homePeopleMutex.withLock {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (homePeopleLanguage == language && now - homePeopleLoadedAt < 3L * 24 * 60 * 60 * 1000) {
+                return@withLock
+            }
+            try {
+                val response = tmdbApi.getPopularHomePeople(TMDB_API_KEY, language)
+                if (!response.isSuccessful) return@withLock
+                val people = response.body()?.results ?: return@withLock
+                val rows = people
+                    .filter { it.adult != true && it.knownForDepartment.equals("Acting", ignoreCase = true) &&
+                        !it.knownFor.isNullOrEmpty() && !it.name.isNullOrBlank() }
+                    .sortedBy { it.popularity ?: 0.0 }
+                    .distinctBy { it.id }
+                    .take(10)
+                    .map { person ->
+                        LampaHomeCatalogs.Row(
+                            id = "person-movie-" + person.id,
+                            mediaType = "movie",
+                            title = person.name.orEmpty(),
+                            path = "person/" + person.id + "/combined_credits"
+                        )
+                    }
+                LampaNativeHome.publishPeople(rows)
+                homePeopleLoadedAt = now
+                homePeopleLanguage = language
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not load Lampa home people", e)
+            }
+        }
+    }
+
     // Cache: IMDB ID -> TMDB ID (keyed by "$imdbId:$mediaType")
     private val imdbToTmdbCache = ConcurrentHashMap<String, Int>()
     
