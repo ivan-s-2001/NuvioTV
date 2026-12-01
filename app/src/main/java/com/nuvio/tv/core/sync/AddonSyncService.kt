@@ -53,7 +53,7 @@ class AddonSyncService @Inject constructor(
             }
 
             val localUrls = addonPreferences.installedAddonUrls.first()
-                .filterNot(EmbeddedAddonInterceptor::isEmbeddedUrl)
+                .filterNot { EmbeddedAddonInterceptor.isEmbeddedUrl(it) }
             val userSetNames = addonPreferences.userSetNames.first()
             val enabledStates = addonPreferences.addonEnabledStates.first()
             Log.d(TAG, "pushToRemote: localUrls count=${localUrls.size} for profile $profileId")
@@ -110,9 +110,9 @@ class AddonSyncService @Inject constructor(
             }
 
             val nameMap = addonPreferences.userSetNames.first()
-                .filterKeys(EmbeddedAddonInterceptor::isEmbeddedUrl).toMutableMap()
+                .filterKeys { EmbeddedAddonInterceptor.isEmbeddedUrl(it) }.toMutableMap()
             val enabledMap = addonPreferences.addonEnabledStates.first()
-                .filterKeys(EmbeddedAddonInterceptor::isEmbeddedUrl).toMutableMap()
+                .filterKeys { EmbeddedAddonInterceptor.isEmbeddedUrl(it) }.toMutableMap()
             val externalAddons = remoteAddons.filterNot { EmbeddedAddonInterceptor.isEmbeddedUrl(it.url) }
             externalAddons.forEach { addon ->
                 val canonicalUrl = canonicalizeUrl(addon.url)
