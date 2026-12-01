@@ -52,4 +52,10 @@ class NativeCollectionArtworkTest {
             assertEquals(custom, result.folders.first { it.id == custom.id })
         }
     }
+    @Test fun `previous artwork survives when matching recipes occur in multiple rows`() {
+        val previous = NativeCollectionArtwork.apply(collection, listOf(row(item(1))), false)
+        val result = NativeCollectionArtwork.apply(collection,
+            listOf(row(item(1)), row(item(2))), false, previous)
+        assertEquals(previous, result)
+    }
 }
